@@ -1,0 +1,740 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  LuArrowDown,
+  LuArrowUp,
+  LuEye,
+  LuEyeOff,
+  LuLock,
+  LuLockOpen,
+  LuRedo2,
+  LuUndo2,
+} from 'react-icons/lu';
+import {
+  ANIMATIONS,
+  ELEMENT_KINDS,
+  FONTS,
+  overlaySchema,
+  type ElementKind,
+  type Overlay,
+  type OverlayElement,
+  type StoredOverlay,
+} from '../../core/overlays/schema.ts';
+import { createElement, WIDGETS } from '../../core/overlays/templates.ts';
+import { commit, createHistory, redo, undo } from '../../core/overlays/history.ts';
+import { align, resize, snap } from '../../core/overlays/geometry.ts';
+import { effects, post, say, type Snapshot } from '../lib.ts';
+import { boxStyle, ElementView, type AlertEffect } from '../overlay/Renderer.tsx';
+import { Check, download, Empty, Field, Link, Num, Panel, Select, Text } from '../ui.tsx';
+import { copyUrl } from './Overlays.tsx';
+
+const SIZES: [string, string][] = [
+  ['1920x1080', 'Landscape 1920×1080'],
+  ['1080x1920', 'Portrait 1080×1920'],
+  ['1080x1080', 'Square 1080×1080'],
+  ['custom', 'Custom'],
+];
+const docOf = ({ token: _, ...doc }: StoredOverlay): Overlay => doc;
+
+export function Editor({ state, id }: { state: Snapshot; id: string }) {
+  const stored = state.overlays.find((o) => o.id === id);
+  if (!stored)
+    return (
+      <Empty>
+        This overlay does not exist. <Link to="/app/overlays">Back to overlays</Link>
+      </Empty>
+    );
+  return <Canvas key={id} stored={stored} state={state} />;
+}
+
+function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
+  const [history, setHistory] = useState(() => createHistory(docOf(stored)));
+  const [draft, setDraft] = useState<Overlay | null>(null);
+  const doc = draft ?? history.present;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(0);
+  const [fit, setFit] = useState(0.4);
+  const [grid, setGrid] = useState(true);
+  const [preview, setPreview] = useState(false);
+  const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+  const [status, setStatus] = useState('Saved');
+  const [alerts, setAlerts] = useState<AlertEffect[]>([]);
+  const [loadedAt, setLoadedAt] = useState(Date.now());
+  const viewport = useRef<HTMLDivElement | null>(null);
+  const saved = useRef(history.present);
+  const latest = useRef(history.present);
+  latest.current = history.present;
+  const scale = zoom || fit;
+  const el = doc.elements.find((e) => e.id === selected) ?? null;
+
+  const apply = (next: Overlay) => setHistory((h) => commit(h, next));
+  const update = (elementId: string, patch: Partial<OverlayElement>) =>
+    apply({
+      ...history.present,
+      elements: history.present.elements.map((e) => (e.id === elementId ? { ...e, ...patch } : e)),
+    });
+
+  // Autosave. Saves run one after another so an older version can never overwrite a newer one.
+  const chain = useRef(Promise.resolve());
+  const flush = () => {
+    chain.current = chain.current.then(async () => {
+      const next = latest.current;
+      if (next === saved.current) return;
+      const check = overlaySchema.safeParse(next);
+      if (!check.success) {
+        setStatus(`Not saved: check ${check.error.issues[0]?.path.at(-1) ?? 'a value'}`);
+        return;
+      }
+      setStatus('Saving…');
+      if (await post(`/api/overlays/${next.id}`, next)) {
+        saved.current = next;
+        setStatus('Saved');
+      } else setStatus('Not saved');
+    });
+  };
+  useEffect(() => {
+    if (history.present === saved.current) return;
+    setStatus('Unsaved changes');
+    const t = setTimeout(flush, 600);
+    return () => clearTimeout(t);
+  }, [history.present]);
+  useEffect(() => () => flush(), []);
+  useEffect(() => {
+    const warn = (e: Event) => {
+      if (latest.current !== saved.current) e.preventDefault();
+    };
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, []);
+  useEffect(() => {
+    const listen = (e: any) => {
+      if (e.kind === 'alert') setAlerts((a) => [...a, e].slice(-10));
+    };
+    effects.add(listen);
+    return () => {
+      effects.delete(listen);
+    };
+  }, []);
+  useEffect(() => {
+    const o = new ResizeObserver(([entry]) =>
+      setFit(
+        Math.max(
+          0.05,
+          Math.min((entry!.contentRect.width - 4) / doc.width, (innerHeight * 0.65) / doc.height),
+        ),
+      ),
+    );
+    o.observe(viewport.current!);
+    return () => o.disconnect();
+  }, [doc.width, doc.height]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        setHistory(e.shiftKey ? redo : undo);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        setHistory(redo);
+        return;
+      }
+      if (!el || el.locked || preview || (e.target as HTMLElement).closest('button, a')) return;
+      const step = e.shiftKey ? 10 : 1;
+      const move = (
+        { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<
+          string,
+          [number, number]
+        >
+      )[e.key];
+      if (move) {
+        e.preventDefault();
+        update(el.id, { x: el.x + move[0], y: el.y + move[1] });
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        apply({ ...doc, elements: doc.elements.filter((x) => x.id !== el.id) });
+      }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+
+  const startDrag = (e: any, target: OverlayElement, mode: 'move' | 'resize') => {
+    e.stopPropagation();
+    setSelected(target.id);
+    if (target.locked || preview || e.button !== 0) return;
+    e.preventDefault();
+    const origin = { x: e.clientX, y: e.clientY },
+      base = history.present;
+    let result: Overlay | null = null;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - origin.x) / scale,
+        dy = (ev.clientY - origin.y) / scale;
+      if (!result && Math.hypot(dx, dy) * scale < 3) return;
+      let next: OverlayElement;
+      if (mode === 'resize') next = resize(target, dx, dy, grid ? 10 : 0);
+      else {
+        const moved = {
+          ...target,
+          x: snap(target.x + dx, grid ? 10 : 0),
+          y: snap(target.y + dy, grid ? 10 : 0),
+        };
+        const a = align(
+          moved,
+          base.elements.filter((o) => o.id !== target.id && !o.hidden),
+          base,
+          6 / scale,
+        );
+        setGuides({ x: a.guideX, y: a.guideY });
+        next = { ...moved, x: a.x, y: a.y };
+      }
+      result = { ...base, elements: base.elements.map((o) => (o.id === target.id ? next : o)) };
+      setDraft(result);
+    };
+    const end = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (result) apply(result);
+      setDraft(null);
+      setGuides({ x: null, y: null });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  };
+
+  const add = (kind: ElementKind) => {
+    const next = createElement(kind, crypto.randomUUID(), doc);
+    apply({ ...doc, elements: [...doc.elements, next] });
+    setSelected(next.id);
+  };
+  const reorder = (index: number, by: number) => {
+    const list = [...doc.elements],
+      to = index + by;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to]!, list[index]!];
+    apply({ ...doc, elements: list });
+  };
+  const style = (patch: Partial<OverlayElement['style']>) =>
+    el && update(el.id, { style: { ...el.style, ...patch } });
+  const props = (patch: Partial<OverlayElement['props']>) =>
+    el && update(el.id, { props: { ...el.props, ...patch } });
+  const color = (label: string, value: string, set: (v: string) => void) => (
+    <Field label={label}>
+      <span className="flex gap-1.5">
+        <input
+          type="color"
+          className="input !w-14"
+          value={value === 'transparent' ? '#000000' : value.slice(0, 7)}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button
+          type="button"
+          className={`btn ${value === 'transparent' ? 'btn-on' : ''}`}
+          onClick={() => set('transparent')}
+        >
+          Clear
+        </button>
+      </span>
+    </Field>
+  );
+  const upload = (f: File) => {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type) || f.size > 2_000_000)
+      return say('Choose a PNG, JPEG, GIF or WebP file under 2 MB.', true);
+    const reader = new FileReader();
+    reader.onload = () => props({ src: String(reader.result) });
+    reader.readAsDataURL(f);
+  };
+  const size = SIZES.find(([v]) => v === `${doc.width}x${doc.height}`)?.[0] ?? 'custom';
+  const k = el?.kind;
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="row">
+          <Link to="/app/overlays" className="btn">
+            All overlays
+          </Link>
+          <input
+            className="input !w-64"
+            aria-label="Overlay name"
+            value={doc.name}
+            maxLength={80}
+            onChange={(e) => apply({ ...doc, name: e.target.value })}
+          />
+          <span role="status" className="text-sm text-muted">
+            {status}
+          </span>
+        </div>
+        <div className="row">
+          <button
+            className="btn btn-icon"
+            aria-label="Undo"
+            disabled={!history.past.length}
+            onClick={() => setHistory(undo)}
+          >
+            <LuUndo2 />
+          </button>
+          <button
+            className="btn btn-icon"
+            aria-label="Redo"
+            disabled={!history.future.length}
+            onClick={() => setHistory(redo)}
+          >
+            <LuRedo2 />
+          </button>
+          <button
+            className={`btn ${preview ? 'btn-on' : ''}`}
+            aria-pressed={preview}
+            onClick={() => {
+              setPreview(!preview);
+              setLoadedAt(Date.now());
+            }}
+          >
+            Preview
+          </button>
+          <button
+            className="btn"
+            onClick={() => download(`${doc.name || 'overlay'}.json`, JSON.stringify(doc, null, 2))}
+          >
+            Export
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              if (confirm('Create a new address? The old browser source will stop working.'))
+                void post(`/api/overlays/${doc.id}/new-url`);
+            }}
+          >
+            New address
+          </button>
+          <button className="btn btn-primary" onClick={() => void copyUrl(stored)}>
+            Copy browser source address
+          </button>
+        </div>
+      </div>
+      <div className="row mb-3" aria-label="Add an element">
+        {ELEMENT_KINDS.map((kind) => (
+          <button
+            key={kind}
+            className="btn !min-h-8 text-xs"
+            disabled={doc.elements.length >= 100}
+            onClick={() => add(kind)}
+          >
+            + {WIDGETS[kind].label}
+          </button>
+        ))}
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0">
+          <div ref={viewport} className="max-h-[70vh] overflow-auto rounded-xl border border-line">
+            <div style={{ width: doc.width * scale, height: doc.height * scale, margin: '0 auto' }}>
+              <div
+                className="checker"
+                data-testid="canvas"
+                onPointerDown={() => setSelected(null)}
+                style={{
+                  position: 'relative',
+                  width: doc.width,
+                  height: doc.height,
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'top left',
+                  overflow: 'hidden',
+                }}
+              >
+                <div style={{ position: 'absolute', inset: 0, background: doc.background }} />
+                {doc.elements
+                  .filter((e) => !e.hidden)
+                  .map((e) => (
+                    <div
+                      key={e.id}
+                      data-testid="element"
+                      onPointerDown={(ev) => startDrag(ev, e, 'move')}
+                      style={{
+                        ...boxStyle(e),
+                        touchAction: 'none',
+                        cursor: e.locked || preview ? 'default' : 'move',
+                        outline:
+                          !preview && e.id === selected
+                            ? `${2 / scale}px solid #22d3ee`
+                            : !preview
+                              ? `${1 / scale}px dashed #ffffff40`
+                              : undefined,
+                      }}
+                    >
+                      <div className="pointer-events-none h-full w-full">
+                        <ElementView
+                          el={e}
+                          live={state}
+                          alerts={alerts}
+                          editing={!preview}
+                          loadedAt={loadedAt}
+                        />
+                      </div>
+                      {!preview && e.id === selected && !e.locked && (
+                        <span
+                          data-testid="resize"
+                          onPointerDown={(ev) => startDrag(ev, e, 'resize')}
+                          style={{
+                            position: 'absolute',
+                            right: -9 / scale,
+                            bottom: -9 / scale,
+                            width: 18 / scale,
+                            height: 18 / scale,
+                            background: '#22d3ee',
+                            borderRadius: 3 / scale,
+                            cursor: 'nwse-resize',
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                {guides.x !== null && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: guides.x,
+                      top: 0,
+                      bottom: 0,
+                      width: 1 / scale,
+                      background: '#f472b6',
+                    }}
+                  />
+                )}
+                {guides.y !== null && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: guides.y,
+                      left: 0,
+                      right: 0,
+                      height: 1 / scale,
+                      background: '#f472b6',
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="row mt-3 text-sm">
+            <label className="flex items-center gap-2">
+              Zoom
+              <input
+                type="range"
+                min="0.1"
+                max="1.5"
+                step="0.05"
+                value={scale}
+                onChange={(e) => setZoom(Number(e.target.value))}
+              />
+              {Math.round(scale * 100)}%
+            </label>
+            <button className="btn" onClick={() => setZoom(0)}>
+              Fit
+            </button>
+            <Check label="Snap to 10 px grid" checked={grid} onChange={setGrid} />
+          </div>
+          <Panel title="Canvas" className="mt-3">
+            <div className="grid items-end gap-3 sm:grid-cols-4">
+              <Select
+                label="Size"
+                value={size}
+                options={SIZES}
+                onChange={(v) => {
+                  if (v !== 'custom') {
+                    const [width, height] = v.split('x').map(Number) as [number, number];
+                    apply({ ...doc, width, height });
+                  } else apply({ ...doc, width: 1280, height: 720 });
+                }}
+              />
+              <Num
+                label="Width"
+                value={doc.width}
+                min={100}
+                max={7680}
+                onChange={(width) => apply({ ...doc, width: Math.round(width) })}
+              />
+              <Num
+                label="Height"
+                value={doc.height}
+                min={100}
+                max={7680}
+                onChange={(height) => apply({ ...doc, height: Math.round(height) })}
+              />
+              {color('Background', doc.background, (background) => apply({ ...doc, background }))}
+            </div>
+          </Panel>
+        </div>
+        <div className="grid gap-4">
+          <Panel title="Layers">
+            {doc.elements.length === 0 && <Empty>Add an element to start.</Empty>}
+            <ul>
+              {doc.elements
+                .map((e, i) => ({ e, i }))
+                .reverse()
+                .map(({ e, i }) => (
+                  <li key={e.id} className="layer flex items-center gap-1 py-0.5">
+                    <button
+                      className={`btn min-w-0 flex-1 !justify-start text-xs ${e.id === selected ? 'btn-on' : ''}`}
+                      onClick={() => setSelected(e.id)}
+                    >
+                      <span className="truncate">{e.name}</span>
+                    </button>
+                    <button
+                      className="btn btn-icon"
+                      aria-label={`Move ${e.name} forward`}
+                      onClick={() => reorder(i, 1)}
+                    >
+                      <LuArrowUp />
+                    </button>
+                    <button
+                      className="btn btn-icon"
+                      aria-label={`Move ${e.name} back`}
+                      onClick={() => reorder(i, -1)}
+                    >
+                      <LuArrowDown />
+                    </button>
+                    <button
+                      className="btn btn-icon"
+                      aria-label={`${e.hidden ? 'Show' : 'Hide'} ${e.name}`}
+                      onClick={() => update(e.id, { hidden: !e.hidden })}
+                    >
+                      {e.hidden ? <LuEyeOff /> : <LuEye />}
+                    </button>
+                    <button
+                      className="btn btn-icon"
+                      aria-label={`${e.locked ? 'Unlock' : 'Lock'} ${e.name}`}
+                      onClick={() => update(e.id, { locked: !e.locked })}
+                    >
+                      {e.locked ? <LuLock /> : <LuLockOpen />}
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </Panel>
+          {el ? (
+            <Panel title={WIDGETS[el.kind].label}>
+              {el.locked && <p className="mb-2 text-sm text-warn">Unlock this layer to move it.</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <Num
+                  label="X"
+                  value={Math.round(el.x)}
+                  min={-8000}
+                  max={8000}
+                  onChange={(x) => update(el.id, { x })}
+                />
+                <Num
+                  label="Y"
+                  value={Math.round(el.y)}
+                  min={-8000}
+                  max={8000}
+                  onChange={(y) => update(el.id, { y })}
+                />
+                <Num
+                  label="Width"
+                  value={Math.round(el.w)}
+                  min={10}
+                  max={8000}
+                  onChange={(w) => update(el.id, { w })}
+                />
+                <Num
+                  label="Height"
+                  value={Math.round(el.h)}
+                  min={10}
+                  max={8000}
+                  onChange={(h) => update(el.id, { h })}
+                />
+                <Num
+                  label="Rotation"
+                  value={el.rotation}
+                  min={-360}
+                  max={360}
+                  onChange={(rotation) => update(el.id, { rotation })}
+                />
+                <Num
+                  label="Opacity %"
+                  value={Math.round(el.opacity * 100)}
+                  min={0}
+                  max={100}
+                  onChange={(v) => update(el.id, { opacity: v / 100 })}
+                />
+                {[
+                  'text',
+                  'counter',
+                  'goal',
+                  'recent',
+                  'leaderboard',
+                  'ticker',
+                  'countdown',
+                  'subathon',
+                  'likeathon',
+                ].includes(k!) && (
+                  <Text
+                    className="col-span-2"
+                    label="Text"
+                    value={el.props.text}
+                    maxLength={500}
+                    onChange={(text) => props({ text })}
+                  />
+                )}
+                {k === 'image' && (
+                  <>
+                    <Text
+                      className="col-span-2"
+                      label="Image or GIF address (https)"
+                      value={el.props.src.startsWith('data:') ? '' : el.props.src}
+                      placeholder={el.props.src.startsWith('data:') ? 'Uploaded file' : 'https://'}
+                      onChange={(src) => props({ src })}
+                    />
+                    <Field label="Or upload (under 2 MB)" className="col-span-2">
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) upload(f);
+                        }}
+                      />
+                    </Field>
+                  </>
+                )}
+                {(k === 'counter' || k === 'goal') && (
+                  <Select
+                    label="Counts"
+                    value={el.props.metric}
+                    options={['follows', 'likes', 'gifts', 'subscriptions', 'comments', 'shares', 'custom']}
+                    onChange={(v) => props({ metric: v as OverlayElement['props']['metric'] })}
+                  />
+                )}
+                {(k === 'counter' || k === 'goal') && el.props.metric === 'custom' && (
+                  <Text
+                    label="Counter name"
+                    value={el.props.counterKey}
+                    maxLength={30}
+                    onChange={(counterKey) => props({ counterKey })}
+                  />
+                )}
+                {k === 'goal' && (
+                  <Num
+                    label="Target"
+                    value={el.props.target}
+                    min={1}
+                    onChange={(target) => props({ target })}
+                  />
+                )}
+                {k === 'recent' && (
+                  <Select
+                    label="Shows latest"
+                    value={el.props.recent}
+                    options={['follow', 'subscription', 'gift']}
+                    onChange={(v) => props({ recent: v as OverlayElement['props']['recent'] })}
+                  />
+                )}
+                {(k === 'chat' || k === 'leaderboard') && (
+                  <Num
+                    label="Rows"
+                    value={el.props.limit}
+                    min={1}
+                    max={20}
+                    onChange={(limit) => props({ limit })}
+                  />
+                )}
+                {k === 'countdown' && (
+                  <Num
+                    label="Seconds"
+                    value={el.props.seconds}
+                    min={1}
+                    max={360000}
+                    onChange={(seconds) => props({ seconds })}
+                  />
+                )}
+                {['counter', 'goal', 'recent', 'leaderboard', 'chat', 'ticker'].includes(k!) && (
+                  <Select
+                    label="Data"
+                    value={el.props.source}
+                    options={[
+                      ['demo', 'Demo data'],
+                      ['live', 'Live data'],
+                    ]}
+                    onChange={(v) => props({ source: v as 'demo' | 'live' })}
+                  />
+                )}
+                <Select
+                  label="Font"
+                  value={el.style.fontFamily}
+                  options={FONTS}
+                  onChange={(v) => style({ fontFamily: v as OverlayElement['style']['fontFamily'] })}
+                />
+                <Num
+                  label="Font size"
+                  value={el.style.fontSize}
+                  min={8}
+                  max={400}
+                  onChange={(fontSize) => style({ fontSize })}
+                />
+                {color('Text colour', el.style.color, (v) => style({ color: v }))}
+                {color('Fill', el.style.background, (background) => style({ background }))}
+                {color('Border colour', el.style.borderColor, (borderColor) => style({ borderColor }))}
+                <Num
+                  label="Border width"
+                  value={el.style.borderWidth}
+                  min={0}
+                  max={40}
+                  onChange={(borderWidth) => style({ borderWidth })}
+                />
+                <Num
+                  label="Corner radius"
+                  value={el.style.radius}
+                  min={0}
+                  max={1000}
+                  onChange={(radius) => style({ radius })}
+                />
+                <Select
+                  label="Entrance"
+                  value={el.style.animation}
+                  options={ANIMATIONS}
+                  onChange={(v) => style({ animation: v as OverlayElement['style']['animation'] })}
+                />
+              </div>
+              <div className="row mt-3">
+                <button
+                  className="btn"
+                  onClick={() => {
+                    const c = { ...structuredClone(el), id: crypto.randomUUID(), x: el.x + 20, y: el.y + 20 };
+                    apply({ ...doc, elements: [...doc.elements, c] });
+                    setSelected(c.id);
+                  }}
+                >
+                  Duplicate
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    const d = createElement(el.kind, el.id, doc);
+                    update(el.id, { style: d.style, props: d.props });
+                  }}
+                >
+                  Reset style
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => apply({ ...doc, elements: doc.elements.filter((e) => e.id !== el.id) })}
+                >
+                  Delete
+                </button>
+              </div>
+            </Panel>
+          ) : (
+            <Panel>
+              <Empty>Select an element to change it.</Empty>
+            </Panel>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

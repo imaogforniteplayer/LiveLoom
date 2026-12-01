@@ -1,0 +1,69 @@
+import type { UniversalEvent } from './events/schema.ts';
+
+export interface Bucket {
+  totals: {
+    comments: number;
+    likes: number;
+    gifts: number;
+    follows: number;
+    shares: number;
+    subscriptions: number;
+  };
+  viewers: Record<string, number>;
+  peakViewers: Record<string, number>;
+  recent: { follow?: string; subscription?: string; gift?: string };
+  gifters: Record<string, number>;
+  chat: { id: string; user: string; platform: string; text: string }[];
+  platforms: Record<string, number>;
+  valueByUnit: Record<string, number>;
+  startedAt: string | null;
+}
+export type Stats = { demo: Bucket; live: Bucket };
+
+export const emptyBucket = (): Bucket => ({
+  totals: { comments: 0, likes: 0, gifts: 0, follows: 0, shares: 0, subscriptions: 0 },
+  viewers: {},
+  peakViewers: {},
+  recent: {},
+  gifters: Object.create(null),
+  chat: [],
+  platforms: {},
+  valueByUnit: Object.create(null),
+  startedAt: null,
+});
+export const emptyStats = (): Stats => ({ demo: emptyBucket(), live: emptyBucket() });
+
+/** Demo and live numbers are kept apart. Viewer counts stay per platform. */
+export function applyEvent(stats: Stats, e: UniversalEvent): void {
+  const b = stats[e.source];
+  b.startedAt ??= e.timestamp;
+  b.platforms[e.platform] = (b.platforms[e.platform] ?? 0) + 1;
+  const name = e.user?.name;
+  if (e.type === 'comment') {
+    b.totals.comments++;
+    b.chat.push({ id: e.id, user: name ?? 'Viewer', platform: e.platform, text: e.message ?? '' });
+    if (b.chat.length > 30) b.chat.shift();
+  } else if (e.type === 'like') b.totals.likes += e.count ?? 1;
+  else if (e.type === 'share') b.totals.shares++;
+  else if (e.type === 'follow') {
+    b.totals.follows++;
+    b.recent.follow = name;
+  } else if (e.type === 'subscription') {
+    b.totals.subscriptions++;
+    b.recent.subscription = name;
+  } else if (e.type === 'gift') {
+    const n = e.gift?.count ?? 1;
+    b.totals.gifts += n;
+    b.recent.gift = name;
+    if (name) b.gifters[name] = (b.gifters[name] ?? 0) + n;
+    if (e.value) b.valueByUnit[e.value.unit] = (b.valueByUnit[e.value.unit] ?? 0) + e.value.amount;
+  } else if (e.type === 'viewer_count' && e.count !== undefined) {
+    b.viewers[e.platform] = e.count;
+    b.peakViewers[e.platform] = Math.max(e.count, b.peakViewers[e.platform] ?? 0);
+  }
+}
+
+export const topGifters = (b: Bucket, limit = 5) =>
+  Object.entries(b.gifters)
+    .sort((a, z) => z[1] - a[1])
+    .slice(0, limit);
