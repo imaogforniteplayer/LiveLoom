@@ -11,6 +11,7 @@ export class EventEngine {
   private listeners: Listener[] = [];
   private buffer: UniversalEvent[] = [];
   readonly errors: { at: string; message: string }[] = [];
+  private filter: ((e: UniversalEvent) => UniversalEvent) | null = null;
 
   constructor(
     private readonly historyLimit = 500,
@@ -24,6 +25,11 @@ export class EventEngine {
     };
   }
 
+  /** Rewrites each valid event before anything else sees it (used for chat safety). */
+  setFilter(filter: ((e: UniversalEvent) => UniversalEvent) | null) {
+    this.filter = filter;
+  }
+
   ingest(raw: unknown): IngestResult {
     const parsed = universalEventSchema.safeParse(raw);
     if (!parsed.success) {
@@ -31,7 +37,7 @@ export class EventEngine {
       this.logError(`Rejected event: ${detail}`);
       return { ok: false, reason: 'invalid', detail };
     }
-    const event = parsed.data;
+    const event = this.filter ? this.filter(parsed.data) : parsed.data;
     const key = `${event.source}:${event.platform}:${event.id}`;
     if (this.seen.has(key)) return { ok: false, reason: 'duplicate' };
     this.seen.add(key);

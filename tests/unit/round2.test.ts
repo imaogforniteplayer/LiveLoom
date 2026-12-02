@@ -329,3 +329,57 @@ test('video elements are valid overlay layers and still need an https address', 
   assert.equal(withSrc('http://example.com/loop.mp4'), false);
   assert.equal(withSrc('javascript:alert(1)'), false);
 });
+
+test('chat safety hides whole blocked words and links in names, messages and gifts, only when on', async () => {
+  const { clean, moderateEvent, defaultModeration } = await import('../../src/core/moderation.ts');
+  const on = { enabled: true, hideLinks: true, blockedWords: ['Darn', 'bad word', 'c++'] };
+  assert.equal(clean('darn it, DARN!', on).text, '**** it, ****!');
+  assert.equal(clean('darning socks', on).text, 'darning socks');
+  assert.equal(clean('a bad word here', on).text, 'a ******** here');
+  assert.equal(clean('I like c++ a lot', on).text, 'I like *** a lot');
+  assert.equal(
+    clean('see https://evil.example/x?a=1 or www.evil.example now', on).text,
+    'see [link] or [link] now',
+  );
+  assert.deepEqual(clean('darn', { ...on, enabled: false }), { text: 'darn', hidden: 0 });
+  assert.equal(clean('http://x.example', { ...on, hideLinks: false }).text, 'http://x.example');
+  assert.equal(clean('x', defaultModeration()).hidden, 0);
+  // A pattern-looking word is matched as plain text, never as a regular expression.
+  assert.equal(clean('a.b', { ...on, blockedWords: ['.*'] }).text, 'a.b');
+  const e = ev({
+    type: 'gift',
+    message: 'darn',
+    user: { id: 'q', name: 'Darn Fan' },
+    gift: { name: 'darn', count: 1 },
+  } as any);
+  const r = moderateEvent(e, on);
+  assert.equal(r.event.message, '****');
+  assert.equal(r.event.user?.name, '**** Fan');
+  assert.equal(r.event.gift?.name, '****');
+  assert.equal(r.hidden, 3);
+  assert.equal(moderateEvent(ev({ message: 'fine' }), on).event.message, 'fine');
+});
+
+test('chat safety reaches every consumer: feed, alerts, replies and webhooks see the masked text', () => {
+  const r = new Runtime(
+    defaultSaved(),
+    () => 0,
+    () => 0,
+  );
+  r.game({ type: 'moderation.set', moderation: { enabled: true, hideLinks: true, blockedWords: ['rude'] } });
+  const seen: Effect[] = [];
+  r.onEffect((x) => seen.push(x));
+  r.events.ingest(
+    ev({
+      type: 'comment',
+      message: 'rude https://spam.example',
+      user: { id: 'm', name: 'Mo' },
+      source: 'live',
+    }),
+  );
+  assert.equal(r.events.history().at(-1)?.message, '**** [link]');
+  assert.equal(r.hiddenCount, 2);
+  r.events.ingest(ev({ type: 'follow', user: { id: 'n', name: 'Rude Nick' }, source: 'live' }));
+  const alert = seen.find((x) => x.kind === 'alert') as any;
+  assert.match(alert.message, /\*\*\*\* Nick/);
+});

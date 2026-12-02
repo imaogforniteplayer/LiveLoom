@@ -43,6 +43,8 @@ const page = (title, script, htmlClass = '') => `<!doctype html>
 <title>${title}</title>
 <meta name="description" content="LiveLoom: Everything Behind Your Stream.">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#121119">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body><div id="root"></div><script type="module" src="/${script}"></script></body>
@@ -51,4 +53,5 @@ const page = (title, script, htmlClass = '') => `<!doctype html>
 await writeFile('dist/index.html', page('LiveLoom', 'app.js'));
 await writeFile('dist/overlay.html', page('LiveLoom browser source', 'overlay.js', 'source-page'));
 await copyFile('public/logo.svg', 'dist/logo.svg');
+await copyFile('public/manifest.webmanifest', 'dist/manifest.webmanifest');
 console.log('Built to dist/');

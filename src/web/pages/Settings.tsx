@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { auth, post, say, type Snapshot } from '../lib.ts';
-import { PageHead, Panel } from '../ui.tsx';
+import { Check, Field, PageHead, Panel } from '../ui.tsx';
 
 function Lock({ state }: { state: Snapshot }) {
   const [current, setCurrent] = useState('');
@@ -90,12 +90,110 @@ function Lock({ state }: { state: Snapshot }) {
   );
 }
 
+function ChatSafety({ state }: { state: Snapshot }) {
+  const saved = state.moderation;
+  const [enabled, setEnabled] = useState(saved.enabled);
+  const [hideLinks, setHideLinks] = useState(saved.hideLinks);
+  const [words, setWords] = useState(saved.blockedWords.join('\n'));
+  const list = words
+    .split(/\r?\n|,/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+  const tooMany = list.length > 200 || list.some((w) => w.length > 40);
+  return (
+    <Panel title="Chat safety">
+      <p className="text-sm text-muted">
+        Hides blocked words and links in viewer names, messages and gift names before they reach alerts,
+        speech, overlays, chat replies, webhooks and the feed. Whole words only, so harmless words that
+        contain a blocked one are left alone. It does not moderate your actual chat room: use your platform's
+        own tools for that.
+      </p>
+      <div className="mt-3 grid gap-3">
+        <Check label="Turn on chat safety" checked={enabled} onChange={setEnabled} />
+        <Check label="Hide links" checked={hideLinks} onChange={setHideLinks} />
+        <Field label="Blocked words (one per line)">
+          <textarea
+            className="input"
+            rows={5}
+            value={words}
+            onChange={(e) => setWords(e.target.value)}
+            spellCheck={false}
+          />
+        </Field>
+        {tooMany && <p className="text-sm text-danger">Use at most 200 words of up to 40 characters each.</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className="btn btn-primary"
+            disabled={tooMany}
+            onClick={async () => {
+              if (
+                await post('/api/games', {
+                  type: 'moderation.set',
+                  moderation: { enabled, hideLinks, blockedWords: list },
+                })
+              )
+                say('Chat safety saved');
+            }}
+          >
+            Save chat safety
+          </button>
+          <span className="text-sm text-muted">{state.hiddenCount} hidden since LIVELOOM started</span>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+const duration = (s: number) =>
+  s >= 3600
+    ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
+    : `${Math.floor(s / 60)} min ${s % 60} s`;
+
+function Health({ state }: { state: Snapshot }) {
+  const h = state.health;
+  const rows: [string, string][] = [
+    ['Version', h.version],
+    ['Node.js', h.node],
+    ['Running for', duration(h.uptimeSec)],
+    ['Saved data', `${(h.dataBytes / 1024).toFixed(1)} KB`],
+    ['Rules, overlays, uploads', `${h.rules}, ${h.overlays}, ${h.uploads}`],
+    ['Open Studio tabs, browser sources', `${h.studioTabs}, ${h.browserSources}`],
+    ['Events held in memory', String(h.eventsInMemory)],
+  ];
+  return (
+    <Panel title="Health">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd className="tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="mt-4">Recent problems</h3>
+      {h.recentErrors.length ? (
+        <ul className="mt-1 grid gap-1 text-sm">
+          {h.recentErrors.map((e, i) => (
+            <li key={i}>
+              <span className="text-muted">{new Date(e.at).toLocaleTimeString()}</span> {e.message}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted">None since LIVELOOM started.</p>
+      )}
+    </Panel>
+  );
+}
+
 export function Settings({ state }: { state: Snapshot }) {
   return (
     <>
       <PageHead title="Settings" intro="Security, backups and what this build is." />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Lock state={state} />
+        <ChatSafety state={state} />
+        <Health state={state} />
         <Panel title="Backup">
           <p className="text-sm text-muted">
             Downloads your rules, commands, wheel, rewards, gear and overlay designs. It leaves out every

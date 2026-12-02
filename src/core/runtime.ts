@@ -37,6 +37,7 @@ import {
 } from './games/rewards.ts';
 import { addToDay, archive, emptyHistory, type History } from './history.ts';
 import { sanitizeChat } from './chat/outgoing.ts';
+import { defaultModeration, moderateEvent, moderationSchema, type Moderation } from './moderation.ts';
 import { CommandBot, commandListSchema, type Command, type Reply } from './chat/commands.ts';
 import { applyEvent, emptyStats, type Stats } from './stats.ts';
 
@@ -83,6 +84,7 @@ export interface Saved {
   rewards: Reward[];
   redemptions: Redemption[];
   history: History;
+  moderation: Moderation;
 }
 
 export const defaultSaved = (): Saved => ({
@@ -154,6 +156,7 @@ export const defaultSaved = (): Saved => ({
   rewards: defaultRewards(),
   redemptions: [],
   history: emptyHistory(),
+  moderation: defaultModeration(),
 });
 
 export const gameActionSchema = z.discriminatedUnion('type', [
@@ -189,6 +192,7 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rewards.set'), rewards: rewardListSchema }),
   z.object({ type: z.literal('redemption.done'), id: z.string().min(1).max(60) }),
   z.object({ type: z.literal('redemption.refund'), id: z.string().min(1).max(60) }),
+  z.object({ type: z.literal('moderation.set'), moderation: moderationSchema }),
   z.object({ type: z.literal('likeathon.reset') }),
   z.object({
     type: z.literal('likeathon.milestones'),
@@ -223,7 +227,10 @@ export class Runtime {
     | 'rewards'
     | 'redemptions'
     | 'history'
+    | 'moderation'
   >;
+  /** How many words or links were hidden since the app started. */
+  hiddenCount = 0;
   private effectListeners: ((e: Effect) => void)[] = [];
   private effectSeq = 0;
   private idSeq = 0;
@@ -247,7 +254,13 @@ export class Runtime {
       rewards: saved.rewards,
       redemptions: saved.redemptions,
       history: saved.history,
+      moderation: saved.moderation ?? defaultModeration(),
     };
+    this.events.setFilter((e) => {
+      const r = moderateEvent(e, this.state.moderation);
+      this.hiddenCount += r.hidden;
+      return r.event;
+    });
     this.events.subscribe((e) => applyEvent(this.stats, e));
     this.events.subscribe((e) => {
       this.state.history = addToDay(this.state.history, e);
@@ -383,6 +396,9 @@ export class Runtime {
         break;
       case 'redemption.refund':
         s.redemptions = refund(this.points, s.redemptions, a.id, now);
+        break;
+      case 'moderation.set':
+        s.moderation = a.moderation;
         break;
       case 'likeathon.reset':
         s.likeathon = { ...s.likeathon, likes: 0 };

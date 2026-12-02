@@ -1,0 +1,11 @@
+{
+  "name": "LiveLoom",
+  "short_name": "LiveLoom",
+  "description": "Everything Behind Your Stream. A local app for stream alerts, overlays and games.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121119",
+  "theme_color": "#121119",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

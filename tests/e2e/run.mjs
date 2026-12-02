@@ -366,6 +366,27 @@ await step('incoming webhook: only the secret address works, and it is a live cu
   assert.equal(e.platform, 'custom');
 });
 
+await step('settings: chat safety masks words in the feed, and health shows real numbers', async () => {
+  await page.goto(`${base}/app/settings`);
+  await page.getByRole('heading', { name: 'Chat safety' }).waitFor();
+  await see('Health');
+  await see('Recent problems');
+  await page.getByLabel('Turn on chat safety').check();
+  await page.getByLabel('Blocked words (one per line)').fill('heck');
+  await button('Save chat safety').click();
+  await see('Chat safety saved');
+  await api('/api/demo', { type: 'comment', message: 'what the heck http://x.example' });
+  const { json } = await api('/api/state');
+  assert.equal(json.moderation.enabled, true);
+  assert.ok(json.events.some((e) => e.message === 'what the **** [link]'));
+  assert.ok(json.health.uptimeSec >= 0 && json.health.dataBytes >= 0);
+  await api('/api/games', {
+    type: 'moderation.set',
+    moderation: { enabled: false, hideLinks: true, blockedWords: [] },
+  });
+  await shot('settings');
+});
+
 await step('video layer: appears in a browser source as a muted, looping video', async () => {
   const base0 = (await api('/api/state')).json.overlays[0];
   const { token: _t, id: _i, ...doc } = base0;

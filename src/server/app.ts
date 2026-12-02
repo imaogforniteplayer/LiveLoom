@@ -29,6 +29,7 @@ import { checkImage, MIME_BY_KIND, MAX_UPLOAD_BYTES } from '../core/library/uplo
 import { gearListSchema } from '../core/gear.ts';
 import { createElement } from '../core/overlays/templates.ts';
 import { lastDays, weekly } from '../core/history.ts';
+import { statSync } from 'node:fs';
 
 const MAX_BODY = 5_000_000;
 const MAX_OVERLAYS = 50;
@@ -37,8 +38,9 @@ const MIME: Record<string, string> = {
   js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8',
   svg: 'image/svg+xml',
+  webmanifest: 'application/manifest+json',
 };
-const ASSETS = new Set(['app.js', 'overlay.js', 'app.css', 'logo.svg']);
+const ASSETS = new Set(['app.js', 'overlay.js', 'app.css', 'logo.svg', 'manifest.webmanifest']);
 export const APP_ROUTES = [
   '/',
   '/platforms',
@@ -220,6 +222,27 @@ export function createApp(options: {
     }
   }
 
+  const startedAt = Date.now();
+  const health = () => {
+    let dataBytes = 0;
+    try {
+      dataBytes = statSync(join(options.dataDir, 'state.json')).size;
+    } catch {}
+    return {
+      version: '0.2.0',
+      node: process.version,
+      uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+      dataBytes,
+      overlays: overlays.length,
+      rules: runtime.automations.getRules().length,
+      uploads: settings.library.uploads.length,
+      studioTabs: studios.size,
+      browserSources: sources.size,
+      eventsInMemory: runtime.events.history().length,
+      recentErrors: runtime.events.errors.slice(-5),
+    };
+  };
+
   /** What overlays may see: display data only, never rules, tokens or transactions. */
   const live = () => ({
     stats: runtime.stats,
@@ -245,6 +268,9 @@ export function createApp(options: {
     standings: { demo: runtime.points.standings('demo', 25), live: runtime.points.standings('live', 25) },
     transactions: runtime.points.transactions.slice(0, 30),
     errors: runtime.events.errors.slice(-10),
+    moderation: runtime.state.moderation,
+    hiddenCount: runtime.hiddenCount,
+    health: health(),
     drop: runtime.state.drop,
     challenges: runtime.state.challenges,
     rewards: runtime.state.rewards,
@@ -468,7 +494,7 @@ export function createApp(options: {
           'Content-Type': 'application/json',
           'Content-Disposition': 'attachment; filename="liveloom-backup.json"',
         });
-        const { rules, commands, wheel, rewards, drop } = runtime.save();
+        const { rules, commands, wheel, rewards, drop, moderation } = runtime.save();
         return res.end(
           JSON.stringify(
             {
@@ -478,6 +504,7 @@ export function createApp(options: {
               commands,
               wheel,
               rewards,
+              moderation,
               drop: { ...drop, recent: [] },
               gear: settings.gear,
               overlays: overlays.map(({ token: _t, ...o }) => o),

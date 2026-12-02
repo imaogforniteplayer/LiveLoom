@@ -52,7 +52,7 @@ This has been tested in Chromium, **not inside OBS itself**.
 | Library      | 48 original, procedurally drawn decorations (backdrops, frames, badges and more), search, filter, sort, favourites, collections, download, **your own uploads** (checked by content) |
 | Gear         | A list you fill in yourself. Sample rows are labelled. LiveLoom never adds prices, links or specifications.                                                                          |
 | Integrations | Twitch sign-in and event connection, OBS WebSocket, Discord and webhook destinations, a secret local trigger address for your own tools                                              |
-| Settings     | Optional password lock, backup download (no secrets)                                                                                                                                 |
+| Settings     | Optional password lock, **chat safety** (hides blocked words and links in viewer text), **health** panel, backup download (no secrets)                                               |
 | Website      | Home, features, platforms, pricing (nothing is for sale), about, help, contact, OBS setup; light and dark themes                                                                     |
 
 ## Connections: what is real
@@ -92,7 +92,7 @@ Try Twitch on a quiet test stream first, and tell us what you see.
 ## Not built
 
 Accounts, Supabase connection, cloud sync, subscriptions and billing (Stripe), admin dashboard,
-marketplace with admin uploads and licensing workflow, room codes, moderation tools, other live
+marketplace with admin uploads and licensing workflow, room codes, real chat-room moderation (chat safety only masks text inside LiveLoom), other live
 platform connections, a text-to-speech service (the browser's own voices only), PWA
 install, ESLint, and the move to Next.js, shadcn/ui and Framer Motion (they could not be installed
 here). Pricing says plainly that nothing is for sale.
@@ -158,3 +158,8 @@ Without registry access, use `node scripts/link-offline-deps.mjs` and `tsc -p ts
 
 This build is for local use and **must not be deployed publicly**. Nothing in this repository deploys
 or publishes anything. See `docs/ROADMAP.md`.
+
+## Install as an app
+
+Your browser may offer to install LiveLoom as a window of its own (a web app manifest is served).
+It still runs from the local server, so start LiveLoom first. There is no offline mode.
