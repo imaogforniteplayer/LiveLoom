@@ -49,8 +49,8 @@ export const elementSchema = z.object({
       .string()
       .max(3_000_000)
       .regex(
-        /^$|^https:\/\/|^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/,
-        'https or PNG/JPEG/GIF/WebP only',
+        /^$|^https:\/\/|^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/,
+        'https or PNG/JPEG/GIF/WebP/SVG data only',
       ),
     metric: z.enum(['follows', 'likes', 'gifts', 'subscriptions', 'comments', 'shares', 'custom']),
     counterKey: z.string().max(30),

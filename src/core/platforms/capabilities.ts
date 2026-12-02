@@ -31,7 +31,8 @@ export interface PlatformInfo {
   name: string;
   status: 'active' | 'closed' | 'destination';
   support: Record<Capability, Support>;
-  liveloom: 'demo' | 'normalizer' | 'none';
+  /** `connector`: an official connection is built, but has only been tested against a simulated service. */
+  liveloom: 'demo' | 'normalizer' | 'connector' | 'none';
   note: string;
   sources: string[];
 }
@@ -60,7 +61,7 @@ export const PLATFORMS: PlatformInfo[] = [
     id: 'twitch',
     name: 'Twitch',
     status: 'active',
-    liveloom: 'normalizer',
+    liveloom: 'connector',
     support: {
       comments: 'yes',
       gifts: 'partial',

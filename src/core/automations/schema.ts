@@ -49,7 +49,18 @@ export const actionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('spin_wheel') }),
   z.object({ type: z.literal('subathon_time'), seconds: z.number().int().min(1).max(3600) }),
+  /** Sends a message through a Discord destination set up in Integrations. */
+  z.object({ type: z.literal('discord'), destination: id, message: text.min(1) }),
+  /** Posts a small JSON summary of the event to a web address set up in Integrations. */
+  z.object({ type: z.literal('webhook'), destination: id }),
+  /** Switches the current scene in OBS Studio through obs-websocket. */
+  z.object({ type: z.literal('obs_scene'), scene: z.string().trim().min(1).max(200) }),
+  /** Sends a chat message on the platform the event came from, if a live connection can do that. */
+  z.object({ type: z.literal('chat_message'), text: text.min(1) }),
 ]);
+
+/** Actions that contact something outside LIVELOOM. They only ever run for live events. */
+export const OUTBOUND_ACTIONS = ['discord', 'webhook', 'obs_scene', 'chat_message'] as const;
 
 export const ruleSchema = z.object({
   id,

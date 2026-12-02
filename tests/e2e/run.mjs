@@ -243,6 +243,184 @@ await step('tools and analytics reflect events; CSV downloads', async () => {
   await shot('dashboard');
 });
 
+const api = async (path, body) => {
+  const r =
+    body === undefined
+      ? await page.request.get(base + path)
+      : await page.request.post(base + path, { data: body });
+  return { status: r.status(), json: await r.json().catch(() => null) };
+};
+
+await step('rewards: points are earned on the server and spending them needs enough points', async () => {
+  await api('/api/demo', { type: 'subscription', user: 'Rewarder' });
+  await page.goto(`${base}/app/rewards`);
+  await page.getByRole('heading', { name: 'Points and rewards' }).waitFor();
+  const row = page.getByRole('row', { name: /Rewarder/ });
+  await row.waitFor();
+  await page.getByLabel('Redeem for').selectOption({ label: 'Song request (200)' });
+  await row.getByRole('button', { name: 'Redeem' }).click();
+  await see('Waiting to be fulfilled (1)');
+  const { json } = await api('/api/state');
+  assert.equal(json.redemptions.length, 1);
+  assert.equal(json.standings.demo.find((v) => v.name === 'Rewarder').balance, 0);
+  assert.equal((await api('/api/redeem', { key: 'demo:twitch:nobody', rewardId: 'song' })).json.ok, false);
+  await button('Refund').click();
+  await page.waitForFunction(() => document.body.innerText.includes('Waiting to be fulfilled (0)'));
+  assert.equal((await api('/api/state')).json.standings.demo.find((v) => v.name === 'Rewarder').balance, 200);
+  await shot('rewards');
+});
+
+await step('library: search, favourite and add a decoration to an overlay', async () => {
+  const before = (await api('/api/state')).json.overlays[0].elements.length;
+  await page.goto(`${base}/app/library`);
+  await page.getByRole('heading', { name: 'Decoration library' }).waitFor();
+  await page.getByLabel('Search').fill('aurora');
+  await see('Aurora backdrop');
+  await button('Favourite').first().click();
+  await button('Add to overlay').first().click();
+  await page.waitForFunction(
+    async () => (await (await fetch('/api/state')).json()).overlays[0].elements.length > 0,
+  );
+  const after = (await api('/api/state')).json;
+  assert.equal(after.overlays[0].elements.length, before + 1);
+  assert.equal(after.library.favourites.length, 1);
+  assert.equal((await api('/api/library/file/not-real')).status, 404);
+  await shot('library');
+});
+
+await step('library: uploads are checked by content, not by name', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const good = await api('/api/library/upload', {
+    name: 'Pixel',
+    category: 'sticker',
+    tags: ['test'],
+    data: png.toString('base64'),
+  });
+  assert.equal(good.status, 200);
+  const bad = await api('/api/library/upload', {
+    name: 'Evil',
+    category: 'sticker',
+    tags: [],
+    data: Buffer.from('<html><script>alert(1)</script></html>').toString('base64'),
+  });
+  assert.equal(bad.status, 400);
+  const file = await page.request.get(`${base}/api/library/file/${good.json.id}`);
+  assert.equal(file.headers()['content-type'], 'image/png');
+  assert.match(file.headers()['content-security-policy'], /sandbox/);
+  assert.equal((await api('/api/library/delete', { id: good.json.id })).status, 200);
+});
+
+await step('gear: sample items are labelled, edits save and persist', async () => {
+  await page.goto(`${base}/app/gear`);
+  await page.getByRole('heading', { name: 'Gear list' }).waitFor();
+  await see('Sample, not real gear');
+  await button('Add gear').click();
+  await page.getByLabel('Name').last().fill('My own microphone');
+  await button('Save gear').click();
+  await see('Gear saved');
+  await page.reload();
+  await see('My own microphone');
+  await shot('gear');
+});
+
+await step('integrations: nothing shows as connected, and bad addresses are refused', async () => {
+  await page.goto(`${base}/app/integrations`);
+  await page.getByRole('heading', { name: 'Integrations' }).waitFor();
+  await see('Not yet tested with a real channel');
+  assert.equal(await page.getByText('Connected', { exact: true }).count(), 0);
+  const bad = await api('/api/destinations', {
+    destinations: [{ kind: 'webhook', name: 'Local', url: 'https://127.0.0.1/x' }],
+  });
+  assert.equal(bad.status, 400);
+  const bad2 = await api('/api/destinations', {
+    destinations: [{ kind: 'discord', name: 'Wrong', url: 'https://example.com/api/webhooks/1/a' }],
+  });
+  assert.equal(bad2.status, 400);
+  const good = await api('/api/destinations', {
+    destinations: [{ kind: 'webhook', name: 'Mine', url: 'https://example.com/hook?token=TOPSECRET' }],
+  });
+  assert.equal(good.status, 200);
+  const state = JSON.stringify((await api('/api/state')).json);
+  assert.ok(!state.includes('TOPSECRET'), 'the address must never be sent back to the browser');
+  assert.equal((await api('/api/obs/connect', {})).status, 400);
+  await api('/api/destinations', { destinations: [] });
+  await shot('integrations');
+});
+
+await step('incoming webhook: only the secret address works, and it is a live custom event', async () => {
+  const { json } = await api('/api/state');
+  const ok = await page.request.post(base + json.hookPath, {
+    data: { user: 'Deck', message: 'Scene button' },
+  });
+  assert.equal(ok.status(), 200);
+  assert.equal(
+    (await page.request.post(`${base}/hooks/wrong-token-value-1234567890`, { data: {} })).status(),
+    404,
+  );
+  const events = (await api('/api/state')).json.events;
+  const e = events.find((x) => x.user?.name === 'Deck');
+  assert.equal(e.source, 'live');
+  assert.equal(e.platform, 'custom');
+});
+
+await step('public pages: pricing sells nothing, contact invents nothing', async () => {
+  for (const path of ['/features', '/pricing', '/about', '/help', '/contact']) {
+    const res = await page.goto(base + path);
+    assert.equal(res.status(), 200, path);
+    await page.locator('main h1').first().waitFor();
+    const text = await page.locator('main').innerText();
+    assert.ok(
+      !/(trusted by|as seen (in|on)|loved by|\d+\s*(k|\+)?\s*(creators|streamers) (use|trust))/i.test(text),
+      `${path} makes an unsupported claim`,
+    );
+    assert.ok(!/VYBORA|StreamForge/i.test(text), path);
+  }
+  await page.goto(`${base}/pricing`);
+  assert.ok(
+    /not (on sale|for sale|available)|nothing (is )?(on sale|for sale)|free/i.test(
+      await page.locator('main').innerText(),
+    ),
+  );
+  await shot('pricing');
+});
+
+await step(
+  'password lock: asks for a password, rejects a wrong one, overlay sources keep working',
+  async () => {
+    const ctx2 = await browser.newContext();
+    const p2 = await ctx2.newPage();
+    const overlay = (await api('/api/state')).json.overlays[0];
+    await page.goto(`${base}/app/settings`);
+    await page.getByRole('heading', { name: 'Settings' }).waitFor();
+    await page.getByLabel(/^Password/).fill('correct horse battery');
+    await page.getByLabel('Repeat password').fill('correct horse battery');
+    await button('Turn on lock').click();
+    await see('Lock is on');
+    // Another browser has no session: the API refuses it.
+    assert.equal((await ctx2.request.get(base + '/api/state')).status(), 401);
+    await p2.goto(`${base}/app`);
+    await p2.getByLabel('Password').fill('wrong password here');
+    await p2.getByRole('button', { name: 'Unlock' }).click();
+    await p2.getByRole('alert').waitFor();
+    assert.equal((await ctx2.request.get(base + '/api/state')).status(), 401);
+    // The browser source for OBS still works with its own private address.
+    const res = await ctx2.request.get(`${base}/o/${overlay.token}`);
+    assert.equal(res.status(), 200);
+    await p2.getByLabel('Password').fill('correct horse battery');
+    await p2.getByRole('button', { name: 'Unlock' }).click();
+    await p2.getByRole('heading', { name: 'Welcome to LiveLoom' }).waitFor();
+    assert.equal((await ctx2.request.get(base + '/api/state')).status(), 200);
+    await page.getByLabel('Current password').fill('correct horse battery');
+    await button('Turn off lock').click();
+    await see('Lock is off');
+    assert.equal((await ctx2.request.get(base + '/api/state')).status(), 200);
+    await ctx2.close();
+  },
+);
+
 await step('mobile layouts have no sideways scrolling and the menu works', async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of [
@@ -256,6 +434,16 @@ await step('mobile layouts have no sideways scrolling and the menu works', async
     '/app/games',
     '/app/tools',
     '/app/analytics',
+    '/app/rewards',
+    '/app/library',
+    '/app/gear',
+    '/app/integrations',
+    '/app/settings',
+    '/features',
+    '/pricing',
+    '/about',
+    '/help',
+    '/contact',
   ]) {
     await page.goto(base + path);
     await page.locator('main h1').first().waitFor();

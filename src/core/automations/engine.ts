@@ -75,6 +75,8 @@ function passes(c: Condition, e: UniversalEvent): boolean {
 const fillAction = (a: Action, e?: UniversalEvent): Action => {
   if (a.type === 'alert') return { ...a, title: render(a.title, e), message: render(a.message, e) };
   if (a.type === 'tts') return { ...a, template: render(a.template, e) };
+  if (a.type === 'discord') return { ...a, message: render(a.message, e) };
+  if (a.type === 'chat_message') return { ...a, text: render(a.text, e) };
   return { ...a };
 };
 

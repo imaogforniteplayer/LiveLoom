@@ -2,6 +2,7 @@ import { TEMPLATES } from '../../core/overlays/templates.ts';
 import type { StoredOverlay } from '../../core/overlays/schema.ts';
 import { navigate, post, say, type Snapshot } from '../lib.ts';
 import { copy, Empty, Link, PageHead, Panel } from '../ui.tsx';
+import { overlaySchema } from '../../core/overlays/schema.ts';
 
 export const sourceUrl = (o: StoredOverlay) => `${location.origin}/o/${o.token}`;
 export const copyUrl = async (o: StoredOverlay) =>
@@ -12,12 +13,43 @@ export function Overlays({ state }: { state: Snapshot }) {
     const o = await post<StoredOverlay>('/api/overlays', { template });
     if (o) navigate(`/app/overlays/${o.id}`);
   };
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 4_000_000) return say('That file is too large to be an overlay.', true);
+    try {
+      const raw = JSON.parse(await file.text());
+      // Check here so a mistake is explained in plain words before anything is sent.
+      const { token: _t, ...doc } = raw ?? {};
+      const parsed = overlaySchema.safeParse({ ...doc, id: 'import', updatedAt: 0 });
+      if (!parsed.success)
+        return say(
+          `Not a LIVELOOM overlay: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}`,
+          true,
+        );
+      const o = await post<StoredOverlay>('/api/overlays/import', { overlay: doc });
+      if (o) navigate(`/app/overlays/${o.id}`);
+    } catch {
+      say('That file is not valid JSON.', true);
+    }
+  };
   return (
     <>
       <PageHead
         title="Overlays"
         intro="Each design has a private browser source address for OBS on this computer."
       >
+        <label className="btn cursor-pointer">
+          Import design (JSON)
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(e) => {
+              void importFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
         <Link to="/obs" className="btn">
           OBS setup steps
         </Link>

@@ -153,7 +153,7 @@ test('points: comment cooldown, one follow reward, demo kept apart', () => {
   p.onEvent(ev({ type: 'follow' }), 0);
   p.onEvent(ev({ type: 'follow' }), 99_000);
   p.award(ev(), -500, 'bad', 0);
-  assert.deepEqual(p.leaderboard('demo'), [{ name: 'Ava', balance: 52 }]);
+  assert.deepEqual(p.leaderboard('demo'), [{ name: 'Ava', balance: 52, level: 1 }]);
   assert.deepEqual(p.leaderboard('live'), []);
 });
 
@@ -208,7 +208,12 @@ test('rotated resize keeps the top-left corner fixed; alignment snaps to the cen
 test('all overlay templates are valid and unsafe image sources are refused', () => {
   for (const t of TEMPLATES) overlaySchema.parse(fromTemplate(t.id, `id-${t.id}`, 0));
   const doc = fromTemplate('alerts', 'a', 0);
-  for (const src of ['javascript:alert(1)', 'data:image/svg+xml;base64,AAAA', 'http://example.com/a.png']) {
+  for (const src of [
+    'javascript:alert(1)',
+    'data:image/svg+xml;utf8,<svg onload=alert(1)>',
+    'data:text/html;base64,AAAA',
+    'http://example.com/a.png',
+  ]) {
     assert.equal(
       overlaySchema.safeParse({
         ...doc,

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { z, ZodError } from 'zod';
@@ -10,7 +10,25 @@ import { eventTypeSchema, platformSchema, universalEventSchema } from '../core/e
 import { overlaySchema, type StoredOverlay } from '../core/overlays/schema.ts';
 import { fromTemplate, TEMPLATES, type TemplateId } from '../core/overlays/templates.ts';
 import { eventsToCsv } from '../core/csv.ts';
-import { newToken, Store } from './store.ts';
+import { newToken, Store, defaultSettings, type Settings } from './store.ts';
+import { Lock } from './lock.ts';
+import { ObsClient, validObsTarget } from './integrations/obs.ts';
+import { TwitchConnector } from './integrations/twitch.ts';
+import { postJson } from './integrations/outbound.ts';
+import { checkDestinationUrl } from '../core/net/safeUrl.ts';
+import { sanitizeDiscord } from '../core/chat/outgoing.ts';
+import type { Effect } from '../core/runtime.ts';
+import {
+  CATEGORIES,
+  builtInCatalog,
+  renderBuiltIn,
+  svgDataUri,
+  type Decoration,
+} from '../core/library/catalog.ts';
+import { checkImage, MIME_BY_KIND, MAX_UPLOAD_BYTES } from '../core/library/upload.ts';
+import { gearListSchema } from '../core/gear.ts';
+import { createElement } from '../core/overlays/templates.ts';
+import { lastDays, weekly } from '../core/history.ts';
 
 const MAX_BODY = 5_000_000;
 const MAX_OVERLAYS = 50;
@@ -32,7 +50,19 @@ export const APP_ROUTES = [
   '/app/games',
   '/app/tools',
   '/app/analytics',
+  '/app/rewards',
+  '/app/library',
+  '/app/gear',
+  '/app/integrations',
+  '/app/settings',
+  '/features',
+  '/pricing',
+  '/about',
+  '/help',
+  '/contact',
 ];
+const MAX_UPLOAD_TOTAL = 50 * 1024 * 1024;
+const COOKIE = 'liveloom_session';
 
 const demoSchema = z.object({
   type: eventTypeSchema.optional(),
@@ -54,21 +84,49 @@ class HttpError extends Error {
   }
 }
 
-export function createApp(options: { dataDir: string; distDir: string }) {
+const safeHost = (u: string) => {
+  try {
+    return new URL(u).hostname;
+  } catch {
+    return '';
+  }
+};
+
+export function createApp(options: {
+  dataDir: string;
+  distDir: string;
+  /** Tests point the Twitch connector at a fake server. Real use leaves this out. */
+  twitchUrls?: { id: string; api: string; ws: string };
+  twitchPollMs?: number;
+}) {
   const store = new Store(options.dataDir);
   const data = store.load();
   const runtime = new Runtime(data.saved, (max) => randomInt(max));
   let overlays: StoredOverlay[] = data.overlays;
+  let settings: Settings = data.settings ?? defaultSettings();
   let simulator: NodeJS.Timeout | null = null;
+  const catalog = builtInCatalog();
+  const uploadsDir = join(options.dataDir, 'uploads');
+  const lock = new Lock(settings.lock, (r) => {
+    settings = { ...settings, lock: r };
+    changed();
+  });
+  const cookieOf = (req: IncomingMessage) =>
+    (req.headers.cookie ?? '')
+      .split(';')
+      .map((c) => c.trim().split('='))
+      .find(([k]) => k === COOKIE)?.[1];
 
   // ---- persistence and broadcast -------------------------------------------------
   let saveTimer: NodeJS.Timeout | null = null;
   let pushTimer: NodeJS.Timeout | null = null;
   const persist = () => {
     saveTimer = null;
-    store.write({ version: 1, saved: runtime.save(), overlays });
+    store.write({ version: 1, saved: runtime.save(), overlays, settings });
   };
+  let closed = false;
   const changed = () => {
+    if (closed) return;
     saveTimer ??= setTimeout(() => {
       try {
         persist();
@@ -89,6 +147,78 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     if (ws.bufferedAmount > 20_000_000) ws.terminate();
     else ws.send(JSON.stringify(msg));
   };
+
+  // ---- integrations ----------------------------------------------------------------
+  const activity: { at: number; kind: string; target: string; ok: boolean; error?: string }[] = [];
+  const note = (kind: string, target: string, r: { ok: boolean; error?: string }) => {
+    activity.unshift({ at: Date.now(), kind, target, ok: r.ok, error: r.ok ? undefined : r.error });
+    activity.length = Math.min(activity.length, 40);
+    changed();
+  };
+  const obs = new ObsClient(() => changed());
+  const twitchSettings = () => settings.twitch;
+  const twitch = new TwitchConnector({
+    urls: options.twitchUrls,
+    pollMs: options.twitchPollMs,
+    tokens: settings.twitch?.tokens ?? null,
+    save: (tokens) => {
+      if (settings.twitch) settings = { ...settings, twitch: { ...settings.twitch, tokens } };
+      try {
+        persist();
+      } catch (e) {
+        console.error('Save failed:', e);
+      }
+    },
+    onEvent: (e) => runtime.events.ingest(e),
+    onChange: () => changed(),
+  });
+  const hookToken = () => {
+    if (!settings.hookToken) settings = { ...settings, hookToken: newToken() };
+    return settings.hookToken;
+  };
+  const sendTimes = new Map<string, number[]>();
+  const allowed = (key: string) => {
+    const now = Date.now();
+    const recent = (sendTimes.get(key) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= 20) return false;
+    recent.push(now);
+    sendTimes.set(key, recent);
+    return true;
+  };
+  const sendTo = async (id: string, build: (kind: 'discord' | 'webhook') => unknown) => {
+    const d = settings.destinations.find((x) => x.id === id);
+    if (!d) return { ok: false as const, error: 'That destination no longer exists.', name: id };
+    if (!allowed(d.id))
+      return { ok: false as const, error: 'Sending paused: more than 20 a minute.', name: d.name };
+    const r = await postJson(d.kind, d.url, build(d.kind));
+    return { ...r, name: d.name };
+  };
+  async function dispatch(effect: Effect) {
+    if (effect.kind === 'chat') {
+      if (effect.platform !== 'twitch') return;
+      if (!twitch.status().canSendChat)
+        return note('chat', 'Twitch', { ok: false, error: 'Twitch chat is not connected.' });
+      return note('chat', 'Twitch', await twitch.sendChat(effect.text));
+    }
+    if (effect.kind !== 'outbound') return;
+    const a = effect.action;
+    if (a.type === 'obs_scene') {
+      try {
+        await obs.setScene(a.scene);
+        return note('obs', a.scene, { ok: true });
+      } catch (e) {
+        return note('obs', a.scene, { ok: false, error: (e as Error).message });
+      }
+    }
+    if (a.type === 'discord' || a.type === 'webhook') {
+      const r = await sendTo(a.destination, () =>
+        a.type === 'discord'
+          ? { username: 'LIVELOOM', content: sanitizeDiscord(a.message), allowed_mentions: { parse: [] } }
+          : { source: 'liveloom', rule: effect.event.rule, event: effect.event },
+      );
+      return note(a.type, r.name, r);
+    }
+  }
 
   /** What overlays may see: display data only, never rules, tokens or transactions. */
   const live = () => ({
@@ -112,8 +242,43 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     overlays,
     simulating: simulator !== null,
     leaderboard: { demo: runtime.points.leaderboard('demo'), live: runtime.points.leaderboard('live') },
+    standings: { demo: runtime.points.standings('demo', 25), live: runtime.points.standings('live', 25) },
     transactions: runtime.points.transactions.slice(0, 30),
     errors: runtime.events.errors.slice(-10),
+    drop: runtime.state.drop,
+    challenges: runtime.state.challenges,
+    rewards: runtime.state.rewards,
+    redemptions: runtime.state.redemptions.slice(0, 50),
+    gear: settings.gear,
+    library: {
+      favourites: settings.library.favourites,
+      collections: settings.library.collections,
+      uploads: settings.library.uploads,
+    },
+    lockEnabled: lock.enabled,
+    hookPath: `/hooks/${hookToken()}`,
+    integrations: {
+      // Secrets (addresses, passwords, tokens) never leave this machine's server.
+      destinations: settings.destinations.map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        name: d.name,
+        host: safeHost(d.url),
+      })),
+      obs: {
+        ...obs.status(),
+        config: settings.obs
+          ? {
+              host: settings.obs.host,
+              port: settings.obs.port,
+              auto: settings.obs.auto,
+              hasPassword: settings.obs.password !== '',
+            }
+          : null,
+      },
+      twitch: { ...twitch.status(), clientId: twitchSettings()?.clientId ?? '' },
+      activity,
+    },
   });
   const push = () => {
     let state: Partial<ReturnType<typeof snapshot>> | null = studios.size ? snapshot() : null;
@@ -141,6 +306,11 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     changed();
   });
   runtime.onEffect((effect) => {
+    // Outbound and chat effects carry event details meant for Discord, OBS or chat only.
+    if (effect.kind === 'outbound' || effect.kind === 'chat') {
+      void dispatch(effect).catch((e) => console.error('Dispatch failed:', e));
+      return;
+    }
     [...studios, ...sources.keys()].forEach((ws) => send(ws, { kind: 'effect', effect }));
     changed();
   });
@@ -217,9 +387,119 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     return o;
   };
 
+  const allDecorations = (): Decoration[] => [
+    ...catalog,
+    ...settings.library.uploads.map(({ ext: _e, ...d }) => d),
+  ];
+  async function decorationFile(id: string) {
+    const svg = renderBuiltIn(id);
+    if (svg) return { type: 'image/svg+xml', ext: 'svg', bytes: Buffer.from(svg) };
+    const up = settings.library.uploads.find((x) => x.id === id);
+    if (!up) return null;
+    try {
+      return {
+        type: MIME_BY_KIND[up.ext],
+        ext: up.ext === 'jpeg' ? 'jpg' : up.ext,
+        bytes: await readFile(join(uploadsDir, `${up.id}.${up.ext}`)),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function auth(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    input: unknown,
+    authed: boolean,
+  ) {
+    const pw = z
+      .object({ password: z.string().max(200), current: z.string().max(200).optional() })
+      .partial({ password: true })
+      .parse(input);
+    const cookie = (v: string, age: number) =>
+      res.setHeader('Set-Cookie', `${COOKIE}=${v}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}`);
+    if (path === '/api/auth/login') {
+      const r = await lock.login(pw.password ?? '');
+      if ('error' in r) throw new HttpError(r.wait ? 429 : 401, r.error);
+      cookie(r.token, 43_200);
+    } else if (path === '/api/auth/logout') {
+      lock.logout(cookieOf(req));
+      cookie('', 0);
+    } else if (path === '/api/auth/set' || path === '/api/auth/remove') {
+      if (!authed) throw new HttpError(401, 'locked');
+      try {
+        if (path === '/api/auth/set') {
+          await lock.set(pw.password ?? '', pw.current);
+          const r = await lock.login(pw.password ?? '');
+          if ('token' in r) cookie(r.token, 43_200);
+        } else {
+          await lock.remove(pw.password ?? '');
+          cookie('', 0);
+        }
+      } catch (e) {
+        throw new HttpError(400, (e as Error).message);
+      }
+    } else throw new HttpError(404, 'Not found');
+    changed();
+    return json(res, 200, { ok: true, locked: lock.enabled });
+  }
+
   async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const method = req.method ?? 'GET';
+    const authed = lock.valid(cookieOf(req));
+    if (method === 'GET' && path === '/api/auth/status')
+      return json(res, 200, { locked: lock.enabled, authed });
+    if (!authed && !path.startsWith('/api/auth/')) throw new HttpError(401, 'locked');
     if (method === 'GET') {
+      let m: RegExpMatchArray | null;
+      if (path === '/api/history') {
+        const h = runtime.state.history;
+        return json(res, 200, {
+          days: { demo: lastDays(h, 'demo', 30), live: lastDays(h, 'live', 30) },
+          weeks: { demo: weekly(lastDays(h, 'demo', 56)), live: weekly(lastDays(h, 'live', 56)) },
+          sessions: h.sessions.slice(0, 30),
+        });
+      }
+      if (path === '/api/export') {
+        // Everything except secrets: no tokens, passwords, destination addresses or sign-in data.
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Content-Disposition': 'attachment; filename="liveloom-backup.json"',
+        });
+        const { rules, commands, wheel, rewards, drop } = runtime.save();
+        return res.end(
+          JSON.stringify(
+            {
+              app: 'LIVELOOM',
+              exportedAt: new Date().toISOString(),
+              rules,
+              commands,
+              wheel,
+              rewards,
+              drop: { ...drop, recent: [] },
+              gear: settings.gear,
+              overlays: overlays.map(({ token: _t, ...o }) => o),
+            },
+            null,
+            2,
+          ),
+        );
+      }
+      if (path === '/api/library/items') return json(res, 200, { items: allDecorations() });
+      if ((m = path.match(/^\/api\/library\/file\/([\w-]+)$/))) {
+        const f = await decorationFile(m[1]!);
+        if (!f) throw new HttpError(404, 'Not found');
+        const download = new URL(req.url ?? '', 'http://local').searchParams.has('download');
+        res.writeHead(200, {
+          'Content-Type': f.type,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          ...(download ? { 'Content-Disposition': `attachment; filename="${m[1]}.${f.ext}"` } : {}),
+        });
+        return res.end(f.bytes);
+      }
       if (path === '/api/state') return json(res, 200, { ...snapshot(), events: runtime.events.history() });
       if (path === '/api/events.csv') {
         res.writeHead(200, {
@@ -235,6 +515,7 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     const input = await body(req);
     let result: unknown = { ok: true };
     let match: RegExpMatchArray | null;
+    if (path.startsWith('/api/auth/')) return auth(req, res, path, input, authed);
     if (path === '/api/demo') result = runtime.events.ingest(demoEvent(demoSchema.parse(input)));
     else if (path === '/api/simulator') {
       const s = z
@@ -262,6 +543,209 @@ export function createApp(options: { dataDir: string; distDir: string }) {
       setSimulator(false);
       runtime.resetSession();
       studios.forEach((ws) => send(ws, { kind: 'cleared' }));
+    } else if (path === '/api/overlays/import') {
+      const raw = z.object({ overlay: z.record(z.unknown()) }).parse(input).overlay;
+      result = addOverlay(overlaySchema.parse({ ...raw, id: randomUUID(), updatedAt: Date.now() }));
+    } else if (path === '/api/redeem') {
+      const r = z.object({ key: z.string().max(200), rewardId: z.string().max(60) }).parse(input);
+      result = runtime.redeem(r.key, r.rewardId);
+    } else if (path === '/api/destinations') {
+      const list = z
+        .object({
+          destinations: z
+            .array(
+              z.object({
+                id: z
+                  .string()
+                  .regex(/^[\w-]{1,40}$/)
+                  .optional(),
+                kind: z.enum(['discord', 'webhook']),
+                name: z.string().trim().min(1).max(60),
+                url: z.string().max(2000).optional(),
+              }),
+            )
+            .max(20),
+        })
+        .parse(input).destinations;
+      settings = {
+        ...settings,
+        destinations: list.map((d) => {
+          const id = d.id ?? randomUUID().slice(0, 8);
+          const url = d.url?.trim() || settings.destinations.find((x) => x.id === id)?.url || '';
+          const c = checkDestinationUrl(d.kind, url);
+          if (!c.ok) throw new HttpError(400, `${d.name}: ${c.reason}`);
+          return { id, kind: d.kind, name: d.name, url };
+        }),
+      };
+    } else if ((match = path.match(/^\/api\/destinations\/([\w-]+)\/test$/))) {
+      const r = await sendTo(match[1]!, (kind) =>
+        kind === 'discord'
+          ? {
+              username: 'LIVELOOM',
+              content: 'LIVELOOM test message. This destination works.',
+              allowed_mentions: { parse: [] },
+            }
+          : { source: 'liveloom', test: true },
+      );
+      note('test', r.name, r);
+      result = r.ok ? { ok: true } : { ok: false, error: r.error };
+    } else if (path === '/api/obs/config') {
+      const c = z
+        .object({
+          host: z.string().trim().max(253),
+          port: z.number().int(),
+          password: z.string().max(200).optional(),
+          auto: z.boolean(),
+        })
+        .parse(input);
+      if (!validObsTarget(c.host, c.port)) throw new HttpError(400, 'That host or port is not valid.');
+      settings = {
+        ...settings,
+        obs: {
+          host: c.host,
+          port: c.port,
+          auto: c.auto,
+          password: c.password ?? settings.obs?.password ?? '',
+        },
+      };
+    } else if (path === '/api/obs/connect') {
+      if (!settings.obs) throw new HttpError(400, 'Save the OBS address first.');
+      try {
+        await obs.connect(settings.obs.host, settings.obs.port, settings.obs.password);
+        note('obs', 'Connected', { ok: true });
+      } catch (e) {
+        note('obs', 'Connect', { ok: false, error: obs.status().error ?? (e as Error).message });
+      }
+    } else if (path === '/api/obs/disconnect') obs.disconnect();
+    else if (path === '/api/obs/scene') {
+      const { scene } = z.object({ scene: z.string().trim().min(1).max(200) }).parse(input);
+      try {
+        await obs.setScene(scene);
+      } catch (e) {
+        throw new HttpError(400, (e as Error).message);
+      }
+    } else if (path === '/api/twitch/client') {
+      const { clientId } = z.object({ clientId: z.string().trim().max(64) }).parse(input);
+      settings = {
+        ...settings,
+        twitch: { clientId, tokens: settings.twitch?.clientId === clientId ? settings.twitch.tokens : null },
+      };
+    } else if (path === '/api/twitch/signin') {
+      if (!settings.twitch?.clientId) throw new HttpError(400, 'Enter your Twitch client id first.');
+      await twitch.signIn(settings.twitch.clientId);
+    } else if (path === '/api/twitch/signout') await twitch.signOut();
+    else if (path === '/api/twitch/reconnect') {
+      twitch.stop();
+      twitch.start();
+    } else if (path === '/api/hook/new') settings = { ...settings, hookToken: newToken() };
+    else if (path === '/api/gear')
+      settings = {
+        ...settings,
+        gear: gearListSchema.parse(z.object({ gear: z.unknown() }).parse(input).gear),
+      };
+    else if (path === '/api/library/favourite') {
+      const f = z.object({ id: z.string().max(60), on: z.boolean() }).parse(input);
+      const set = new Set(settings.library.favourites);
+      if (f.on) set.add(f.id);
+      else set.delete(f.id);
+      settings = { ...settings, library: { ...settings.library, favourites: [...set].slice(0, 500) } };
+    } else if (path === '/api/library/collections') {
+      const c = z
+        .object({
+          collections: z
+            .array(
+              z.object({
+                id: z.string().regex(/^[\w-]{1,40}$/),
+                name: z.string().trim().min(1).max(60),
+                items: z.array(z.string().max(60)).max(200),
+              }),
+            )
+            .max(30),
+        })
+        .parse(input).collections;
+      settings = { ...settings, library: { ...settings.library, collections: c } };
+    } else if (path === '/api/library/use') {
+      const u = z.object({ id: z.string().max(60), overlayId: z.string().max(60) }).parse(input);
+      const o = findOverlay(u.overlayId);
+      const item = allDecorations().find((d) => d.id === u.id);
+      const f = item && (await decorationFile(item.id));
+      if (!item || !f) throw new HttpError(404, 'Decoration not found');
+      if (o.elements.length >= 100) throw new HttpError(409, 'This overlay already has 100 layers.');
+      const el = createElement('image', randomUUID(), o);
+      const scale = Math.min(1, (o.width * 0.6) / item.width, (o.height * 0.6) / item.height);
+      el.name = item.name;
+      el.w = Math.max(10, Math.round(item.width * scale));
+      el.h = Math.max(10, Math.round(item.height * scale));
+      el.x = Math.round((o.width - el.w) / 2);
+      el.y = Math.round((o.height - el.h) / 2);
+      el.props.src =
+        f.type === 'image/svg+xml'
+          ? svgDataUri(f.bytes.toString())
+          : `data:${f.type};base64,${f.bytes.toString('base64')}`;
+      const next = { ...o, elements: [...o.elements, el], updatedAt: Date.now() };
+      overlaySchema.parse(next);
+      overlays = overlays.map((x) => (x === o ? next : x));
+      pushOverlay(o.id);
+      result = { ok: true, elementId: el.id };
+    } else if (path === '/api/library/upload') {
+      const u = z
+        .object({
+          name: z.string().trim().min(1).max(80),
+          category: z.enum(CATEGORIES),
+          tags: z.array(z.string().trim().min(1).max(30)).max(10),
+          data: z.string().max(Math.ceil(MAX_UPLOAD_BYTES * 1.4)),
+        })
+        .parse(input);
+      if (settings.library.uploads.length >= 100) throw new HttpError(409, 'Limit of 100 uploads reached.');
+      const bytes = Buffer.from(u.data, 'base64');
+      const used = (
+        await Promise.all(
+          settings.library.uploads.map(
+            async (x) =>
+              (await readFile(join(uploadsDir, `${x.id}.${x.ext}`)).catch(() => Buffer.alloc(0))).length,
+          ),
+        )
+      ).reduce((a, b) => a + b, 0);
+      if (used + bytes.length > MAX_UPLOAD_TOTAL) throw new HttpError(409, 'Upload storage is full (50 MB).');
+      const checked = checkImage(bytes);
+      if (!checked.ok) throw new HttpError(400, checked.error);
+      const id = `up-${randomUUID().slice(0, 12)}`;
+      await mkdir(uploadsDir, { recursive: true, mode: 0o700 });
+      await writeFile(join(uploadsDir, `${id}.${checked.kind}`), bytes, { mode: 0o600 });
+      const item = {
+        id,
+        name: u.name,
+        category: u.category,
+        tags: [...new Set([u.category, 'upload', ...u.tags])].slice(0, 10),
+        colors: ['#8b5cf6', '#22d3ee'] as [string, string],
+        width: checked.width,
+        height: checked.height,
+        source: 'upload' as const,
+        license: 'Uploaded by you. You are responsible for having the right to use it.',
+        order: 1000 + settings.library.uploads.length,
+        ext: checked.kind,
+      };
+      settings = {
+        ...settings,
+        library: { ...settings.library, uploads: [...settings.library.uploads, item] },
+      };
+      result = item;
+    } else if (path === '/api/library/delete') {
+      const { id } = z.object({ id: z.string().max(60) }).parse(input);
+      const up = settings.library.uploads.find((x) => x.id === id);
+      if (!up) throw new HttpError(404, 'Only your own uploads can be removed.');
+      await rm(join(uploadsDir, `${up.id}.${up.ext}`), { force: true });
+      settings = {
+        ...settings,
+        library: {
+          favourites: settings.library.favourites.filter((x) => x !== id),
+          collections: settings.library.collections.map((c) => ({
+            ...c,
+            items: c.items.filter((x) => x !== id),
+          })),
+          uploads: settings.library.uploads.filter((x) => x !== up),
+        },
+      };
     } else if (path === '/api/overlays') {
       const { template } = z
         .object({ template: z.enum(TEMPLATES.map((t) => t.id) as [TemplateId, ...TemplateId[]]) })
@@ -300,6 +784,35 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     return json(res, 200, result);
   }
 
+  /** A local trigger for the person's own tools (a script, a stream deck). Needs the secret address and sends a custom event. */
+  async function incomingHook(req: IncomingMessage, res: ServerResponse, token: string) {
+    if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    if (!settings.hookToken || !sameToken(settings.hookToken, token)) throw new HttpError(404, 'Not found');
+    rateLimit();
+    const b = z
+      .object({
+        type: eventTypeSchema.default('custom'),
+        user: z.string().trim().min(1).max(60).default('Webhook'),
+        message: z.string().max(500).optional(),
+        count: z.number().int().min(0).max(1_000_000).optional(),
+      })
+      .parse(await body(req));
+    const e = universalEventSchema.parse({
+      id: `hook-${randomUUID()}`,
+      platform: 'custom',
+      type: b.type,
+      source: 'live',
+      timestamp: new Date().toISOString(),
+      user: { name: b.user },
+      message: b.message,
+      count: b.count,
+      metadata: { via: 'incoming webhook' },
+    });
+    runtime.events.ingest(e);
+    changed();
+    return json(res, 200, { ok: true, id: e.id });
+  }
+
   async function file(res: ServerResponse, name: string, status = 200) {
     try {
       const content = await readFile(join(options.distDir, name));
@@ -317,6 +830,7 @@ export function createApp(options: { dataDir: string; distDir: string }) {
       const path = new URL(req.url ?? '/', 'http://local').pathname;
       if (!trusted(req, false)) throw new HttpError(403, 'Forbidden');
       if (path.startsWith('/api/')) return api(req, res, path);
+      if (path.startsWith('/hooks/')) return incomingHook(req, res, path.slice(7));
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       if (path.startsWith('/o/')) return file(res, 'overlay.html');
       if (ASSETS.has(path.slice(1))) return file(res, path.slice(1));
@@ -349,7 +863,7 @@ export function createApp(options: { dataDir: string; distDir: string }) {
     const url = URL.canParse(req.url ?? '', 'http://local') ? new URL(req.url ?? '', 'http://local') : null;
     if (!url) return deny();
     if (url.pathname === '/ws/studio') {
-      if (!trusted(req, true)) return deny();
+      if (!trusted(req, true) || !lock.valid(cookieOf(req))) return deny();
       wss.handleUpgrade(req, socket, head, (ws) => {
         studios.add(ws);
         ws.on('error', () => ws.terminate());
@@ -377,11 +891,20 @@ export function createApp(options: { dataDir: string; distDir: string }) {
       new Promise<number>((resolve, reject) => {
         server.once('error', reject);
         // Loopback only: there are no user accounts yet, so the app must not be reachable from the network.
-        server.listen(portNumber, '127.0.0.1', () => resolve(port()));
+        server.listen(portNumber, '127.0.0.1', () => {
+          // Pick up where the last session left off: only if the person already signed in or asked for auto-connect.
+          if (settings.twitch?.tokens) twitch.start();
+          if (settings.obs?.auto)
+            obs.connect(settings.obs.host, settings.obs.port, settings.obs.password).catch(() => {});
+          resolve(port());
+        });
       }),
     close: async () => {
+      closed = true;
       clearInterval(ticker);
       setSimulator(false);
+      twitch.stop();
+      obs.disconnect();
       if (saveTimer) clearTimeout(saveTimer);
       if (pushTimer) clearTimeout(pushTimer);
       persist();

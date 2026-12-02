@@ -3,6 +3,7 @@ import { likeProgress, remaining } from '../../core/games/timers.ts';
 import { demo, post, say, useNow, type Snapshot } from '../lib.ts';
 import { clock, WheelGraphic } from '../overlay/Renderer.tsx';
 import { Empty, Num, PageHead, Panel, Select, SourceTag, Text, Link } from '../ui.tsx';
+import { METRICS } from '../../core/games/challenges.ts';
 
 const game = (body: Record<string, unknown>) => post('/api/games', body);
 
@@ -280,6 +281,228 @@ function LikeathonGame({ state }: { state: Snapshot }) {
   );
 }
 
+function DropGame({ state }: { state: Snapshot }) {
+  const d = state.drop;
+  const [keyword, setKeyword] = useState(d.keyword);
+  const [source, setSource] = useState(d.source);
+  const [cooldownSec, setCooldown] = useState(d.cooldownSec);
+  const [rewards, setRewards] = useState(d.rewards);
+  const set = (i: number, patch: object) =>
+    setRewards(rewards.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const total = rewards.reduce((n, r) => n + r.weight, 0);
+  return (
+    <Panel
+      title="Points Drop"
+      actions={
+        d.open ? (
+          <button className="btn" onClick={() => void game({ type: 'drop.close' })}>
+            Close drop
+          </button>
+        ) : (
+          <button
+            className="btn btn-primary"
+            onClick={async () =>
+              (await game({ type: 'drop.open', drop: { keyword, source, cooldownSec, rewards } })) &&
+              say('Drop is open')
+            }
+          >
+            Open drop
+          </button>
+        )
+      }
+    >
+      <p className="text-sm text-muted">
+        While open, a viewer who types the keyword gets a random number of points. The draw and the points are
+        worked out on the server, and each viewer waits between catches.
+      </p>
+      <p role="status" className="mt-2 font-semibold">
+        {d.open ? (
+          <>
+            Open for <b>{d.keyword}</b> <SourceTag source={d.source} />
+          </>
+        ) : (
+          'Closed'
+        )}
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Text label="Keyword" value={keyword} maxLength={30} onChange={setKeyword} />
+        <Select
+          label="Count viewers from"
+          value={source}
+          options={[
+            ['demo', 'Demo data'],
+            ['live', 'Live data'],
+          ]}
+          onChange={(v) => setSource(v as 'demo' | 'live')}
+        />
+        <Num label="Seconds between catches" value={cooldownSec} min={0} max={3600} onChange={setCooldown} />
+      </div>
+      <h3 className="mt-4 text-sm font-semibold">Prizes</h3>
+      {rewards.map((r, i) => (
+        <div key={i} className="mt-2 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+          <Num
+            label="Points"
+            value={r.points}
+            min={1}
+            max={10000}
+            onChange={(points) => set(i, { points: Math.round(points) })}
+          />
+          <Num
+            label={`Weight (${Math.round((r.weight / total) * 100)}% chance)`}
+            value={r.weight}
+            min={1}
+            max={1000}
+            onChange={(weight) => set(i, { weight: Math.round(weight) })}
+          />
+          <button
+            className="btn"
+            disabled={rewards.length <= 1}
+            onClick={() => setRewards(rewards.filter((_, j) => j !== i))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      <div className="row mt-3">
+        <button
+          className="btn"
+          disabled={rewards.length >= 10}
+          onClick={() => setRewards([...rewards, { points: 10, weight: 10 }])}
+        >
+          Add prize
+        </button>
+        <button className="btn" onClick={() => void game({ type: 'drop.clear' })}>
+          Clear recent catches
+        </button>
+      </div>
+      <h3 className="mt-4 text-sm font-semibold">Recent catches</h3>
+      {d.recent.length ? (
+        <ul className="text-sm">
+          {d.recent.slice(0, 8).map((r) => (
+            <li key={r.id} className="flex justify-between gap-3 border-t border-line py-1.5">
+              <span className="break-all">{r.user}</span>
+              <b>+{r.points}</b>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No catches yet.</Empty>
+      )}
+    </Panel>
+  );
+}
+
+const METRIC_LABEL: Record<string, string> = {
+  likes: 'likes',
+  gifts: 'gifts',
+  follows: 'follows',
+  subscriptions: 'subscriptions',
+  comments: 'chat messages',
+  shares: 'shares',
+};
+function ChallengeGame({ state }: { state: Snapshot }) {
+  const [title, setTitle] = useState('Reach the goal together');
+  const [metric, setMetric] = useState<(typeof METRICS)[number]>('likes');
+  const [target, setTarget] = useState(100);
+  const [minutes, setMinutes] = useState(0);
+  const [reward, setReward] = useState('');
+  const [source, setSource] = useState<'demo' | 'live'>('demo');
+  const now = useNow(1000);
+  return (
+    <Panel title="Viewer challenges">
+      <p className="text-sm text-muted">
+        Set a shared target for the chat. Only events from the chosen data count, and a challenge is won once.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Text label="Name" value={title} maxLength={80} onChange={setTitle} />
+        <Select
+          label="Counts"
+          value={metric}
+          options={METRICS.map((m) => [m, METRIC_LABEL[m]!] as [string, string])}
+          onChange={(v) => setMetric(v as typeof metric)}
+        />
+        <Num
+          label="Target"
+          value={target}
+          min={1}
+          max={1_000_000_000}
+          onChange={(n) => setTarget(Math.round(n))}
+        />
+        <Num
+          label="Time limit in minutes (0 for none)"
+          value={minutes}
+          min={0}
+          max={1440}
+          onChange={(n) => setMinutes(Math.round(n))}
+        />
+        <Text label="Reward (shown when won)" value={reward} maxLength={120} onChange={setReward} />
+        <Select
+          label="Count viewers from"
+          value={source}
+          options={[
+            ['demo', 'Demo data'],
+            ['live', 'Live data'],
+          ]}
+          onChange={(v) => setSource(v as 'demo' | 'live')}
+        />
+      </div>
+      <button
+        className="btn btn-primary mt-3"
+        disabled={!title.trim()}
+        onClick={async () =>
+          (await game({
+            type: 'challenge.create',
+            challenge: { title: title.trim(), metric, target, durationSec: minutes * 60, reward, source },
+          })) && say('Challenge started')
+        }
+      >
+        Start challenge
+      </button>
+      {state.challenges.length === 0 ? (
+        <Empty>No challenges yet.</Empty>
+      ) : (
+        <ul className="mt-4 grid gap-3">
+          {state.challenges.map((c) => (
+            <li key={c.id} className="rounded-lg border border-line p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b className="break-words">{c.title}</b>
+                <span className="row">
+                  <SourceTag source={c.source} />
+                  <span className="tag">
+                    {c.status === 'active' ? 'Active' : c.status === 'won' ? 'Won' : 'Expired'}
+                  </span>
+                </span>
+              </div>
+              <div
+                className="mt-2 h-3 overflow-hidden rounded-full bg-raised"
+                role="progressbar"
+                aria-label={`${c.title} progress`}
+                aria-valuenow={c.progress}
+                aria-valuemin={0}
+                aria-valuemax={c.target}
+              >
+                <div className="h-full bg-violet" style={{ width: `${(c.progress / c.target) * 100}%` }} />
+              </div>
+              <div className="mt-1 flex flex-wrap justify-between gap-2 text-muted">
+                <span>
+                  {c.progress} of {c.target} {METRIC_LABEL[c.metric]}
+                </span>
+                {c.status === 'active' && c.endsAt && (
+                  <span>{Math.max(0, Math.ceil((c.endsAt - now) / 1000))} s left</span>
+                )}
+                {c.reward && <span>Reward: {c.reward}</span>}
+              </div>
+              <button className="btn mt-2" onClick={() => void game({ type: 'challenge.remove', id: c.id })}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 export function Games({ state }: { state: Snapshot }) {
   return (
     <>
@@ -293,6 +516,8 @@ export function Games({ state }: { state: Snapshot }) {
         <GiveawayGame state={state} />
         <SubathonGame state={state} />
         <LikeathonGame state={state} />
+        <DropGame state={state} />
+        <ChallengeGame state={state} />
       </div>
     </>
   );

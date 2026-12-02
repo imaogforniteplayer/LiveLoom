@@ -6,7 +6,13 @@ import type { Execution } from '../core/automations/engine.ts';
 import type { Command, Reply } from '../core/chat/commands.ts';
 import type { Stats } from '../core/stats.ts';
 import type { StoredOverlay } from '../core/overlays/schema.ts';
-import type { PointsTx } from '../core/games/points.ts';
+import type { PointsTx, Standing } from '../core/games/points.ts';
+import type { Drop } from '../core/games/drop.ts';
+import type { Challenge } from '../core/games/challenges.ts';
+import type { Redemption, Reward } from '../core/games/rewards.ts';
+import type { GearItem } from '../core/gear.ts';
+import type { ObsStatus } from '../server/integrations/obs.ts';
+import type { TwitchStatus } from '../server/integrations/twitch.ts';
 
 export interface LiveData {
   stats: Stats;
@@ -25,9 +31,28 @@ export interface Snapshot extends LiveData {
   replies: Reply[];
   overlays: StoredOverlay[];
   simulating: boolean;
-  leaderboard: Record<'demo' | 'live', { name: string; balance: number }[]>;
+  leaderboard: Record<'demo' | 'live', { name: string; balance: number; level: number }[]>;
+  standings: Record<'demo' | 'live', Standing[]>;
   transactions: PointsTx[];
   errors: { at: string; message: string }[];
+  drop: Drop;
+  challenges: Challenge[];
+  rewards: Reward[];
+  redemptions: Redemption[];
+  gear: GearItem[];
+  library: {
+    favourites: string[];
+    collections: { id: string; name: string; items: string[] }[];
+    uploads: { id: string }[];
+  };
+  lockEnabled: boolean;
+  hookPath: string;
+  integrations: {
+    destinations: { id: string; kind: 'discord' | 'webhook'; name: string; host: string }[];
+    obs: ObsStatus & { config: { host: string; port: number; auto: boolean; hasPassword: boolean } | null };
+    twitch: TwitchStatus & { clientId: string };
+    activity: { at: number; kind: string; target: string; ok: boolean; error?: string }[];
+  };
 }
 
 // ---- router ----------------------------------------------------------------------
@@ -65,6 +90,8 @@ function createValue<T>(initial: T) {
       ),
   };
 }
+/** 'login' means the optional lock is on and this browser has no valid session. */
+export const auth = createValue<'checking' | 'login' | 'ok'>('checking');
 export const notice = createValue<{ text: string; bad: boolean } | null>(null);
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 export function say(text: string, bad = false) {
@@ -82,6 +109,7 @@ export async function post<T = { ok: boolean }>(path: string, body: unknown = {}
       body: JSON.stringify(body),
     });
     const data = await res.json();
+    if (res.status === 401 && data.error === 'locked') auth.set('login');
     if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
     return data as T;
   } catch (err) {
@@ -91,6 +119,16 @@ export async function post<T = { ok: boolean }>(path: string, body: unknown = {}
         : (err as Error).message,
       true,
     );
+    return null;
+  }
+}
+export async function get<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(path);
+    const data = await res.json();
+    if (res.status === 401) auth.set('login');
+    return res.ok ? (data as T) : null;
+  } catch {
     return null;
   }
 }

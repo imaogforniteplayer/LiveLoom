@@ -7,7 +7,7 @@ import {
   type Trigger,
 } from '../../core/automations/schema.ts';
 import { EVENT_TYPES } from '../../core/events/schema.ts';
-import { post, say, type Snapshot } from '../lib.ts';
+import { post, say, studio, type Snapshot } from '../lib.ts';
 import { Check, download, Empty, Num, PageHead, Panel, Select, Text } from '../ui.tsx';
 
 const TRIGGERS: Record<Trigger['type'], [string, Trigger]> = {
@@ -26,6 +26,13 @@ const ACTIONS: Record<Action['type'], [string, Action]> = {
   counter: ['Change a counter', { type: 'counter', key: 'wins', delta: 1 }],
   spin_wheel: ['Spin the wheel', { type: 'spin_wheel' }],
   subathon_time: ['Add subathon time', { type: 'subathon_time', seconds: 30 }],
+  discord: [
+    'Send a Discord message (live only)',
+    { type: 'discord', destination: '', message: '{user} just followed' },
+  ],
+  webhook: ['Call a webhook (live only)', { type: 'webhook', destination: '' }],
+  obs_scene: ['Switch OBS scene (live only)', { type: 'obs_scene', scene: '' }],
+  chat_message: ['Reply in chat (live only)', { type: 'chat_message', text: 'Thanks, {user}!' }],
 };
 const kinds = (map: Record<string, [string, unknown]>) =>
   Object.entries(map).map(([k, v]) => [k, v[0]] as [string, string]);
@@ -88,6 +95,7 @@ function TriggerFields({ t, set }: { t: Trigger; set: (t: Trigger) => void }) {
   }
 }
 function ActionFields({ a, set }: { a: Action; set: (a: Action) => void }) {
+  const dest = studio.use().state?.integrations.destinations ?? [];
   switch (a.type) {
     case 'alert':
       return (
@@ -153,6 +161,51 @@ function ActionFields({ a, set }: { a: Action; set: (a: Action) => void }) {
           max={3600}
           onChange={(seconds) => set({ ...a, seconds })}
         />
+      );
+    case 'discord':
+      return (
+        <>
+          <Select
+            label="Discord destination"
+            value={a.destination}
+            options={[
+              ['', 'Choose…'],
+              ...dest.filter((d) => d.kind === 'discord').map((d) => [d.id, d.name] as [string, string]),
+            ]}
+            onChange={(destination) => set({ ...a, destination })}
+          />
+          <Text
+            label="Message"
+            value={a.message}
+            maxLength={300}
+            onChange={(message) => set({ ...a, message })}
+          />
+        </>
+      );
+    case 'webhook':
+      return (
+        <Select
+          label="Webhook destination"
+          value={a.destination}
+          options={[
+            ['', 'Choose…'],
+            ...dest.filter((d) => d.kind === 'webhook').map((d) => [d.id, d.name] as [string, string]),
+          ]}
+          onChange={(destination) => set({ ...a, destination })}
+        />
+      );
+    case 'obs_scene':
+      return (
+        <Text
+          label="OBS scene name (exactly as in OBS)"
+          value={a.scene}
+          maxLength={200}
+          onChange={(scene) => set({ ...a, scene })}
+        />
+      );
+    case 'chat_message':
+      return (
+        <Text label="Chat message" value={a.text} maxLength={300} onChange={(text) => set({ ...a, text })} />
       );
     case 'spin_wheel':
       return null;
@@ -434,7 +487,8 @@ export function Automations({ state }: { state: Snapshot }) {
         ))}
       </div>
       <p className="mt-3 text-sm text-muted">
-        Tests show alerts, sounds, speech and wheel spins. They do not change points, counters or timers.
+        Tests show alerts, sounds, speech and wheel spins. They do not change points, counters or timers, and
+        actions marked live only never run for tests or demo events.
       </p>
       <Panel title="Run history" className="mt-4">
         {state.executions.length ? (

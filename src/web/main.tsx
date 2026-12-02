@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   LuChartColumn,
   LuGamepad2,
+  LuGift,
+  LuImages,
+  LuPlug,
+  LuSettings,
+  LuShirt,
   LuHouse,
   LuLayers,
   LuMenu,
@@ -13,7 +18,7 @@ import {
   LuWrench,
   LuZap,
 } from 'react-icons/lu';
-import { notice, recall, remember, startStudio, studio, usePath } from './lib.ts';
+import { auth, get, notice, recall, remember, startStudio, studio, usePath } from './lib.ts';
 import { Brand, Empty, Link } from './ui.tsx';
 import { Home, ObsGuide, Platforms, PublicShell } from './pages/Public.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
@@ -24,16 +29,35 @@ import { Editor } from './pages/Editor.tsx';
 import { Games } from './pages/Games.tsx';
 import { Tools } from './pages/Tools.tsx';
 import { Analytics } from './pages/Analytics.tsx';
+import { RewardsPage } from './pages/Rewards.tsx';
+import { Library } from './pages/Library.tsx';
+import { Gear } from './pages/Gear.tsx';
+import { Integrations } from './pages/Integrations.tsx';
+import { Login, Settings } from './pages/Settings.tsx';
+import { About, Contact, Features, Help, Pricing } from './pages/Info.tsx';
 
 const NAV = [
   ['/app', 'Dashboard', LuHouse],
   ['/app/studio', 'Studio', LuRadio],
   ['/app/automations', 'Automations', LuZap],
   ['/app/overlays', 'Overlays', LuLayers],
+  ['/app/library', 'Library', LuImages],
   ['/app/games', 'Games', LuGamepad2],
+  ['/app/rewards', 'Rewards', LuGift],
   ['/app/tools', 'Tools', LuWrench],
+  ['/app/gear', 'Gear', LuShirt],
   ['/app/analytics', 'Analytics', LuChartColumn],
+  ['/app/integrations', 'Integrations', LuPlug],
+  ['/app/settings', 'Settings', LuSettings],
 ] as const;
+
+const PUBLIC_PAGES: Record<string, [string, () => ReactNode]> = {
+  '/features': ['Features', Features],
+  '/pricing': ['Pricing', Pricing],
+  '/about': ['About', About],
+  '/help': ['Help', Help],
+  '/contact': ['Contact', Contact],
+};
 
 function ThemeButton() {
   const [theme, setTheme] = useState(() => recall<'dark' | 'light'>('liveloom.theme', 'dark'));
@@ -76,6 +100,16 @@ function AppShell({ path }: { path: string }) {
         return <Tools state={state} />;
       case '/app/analytics':
         return <Analytics state={state} />;
+      case '/app/rewards':
+        return <RewardsPage state={state} />;
+      case '/app/library':
+        return <Library state={state} />;
+      case '/app/gear':
+        return <Gear state={state} />;
+      case '/app/integrations':
+        return <Integrations state={state} />;
+      case '/app/settings':
+        return <Settings state={state} />;
       default:
         return <NotFound />;
     }
@@ -138,6 +172,18 @@ const NotFound = () => (
   </div>
 );
 
+/** When the optional lock is on, the app shows a sign-in screen until this browser has a session. */
+function Gate({ children }: { children: ReactNode }) {
+  const status = auth.use();
+  useEffect(() => {
+    void get<{ locked: boolean; authed: boolean }>('/api/auth/status').then((r) =>
+      auth.set(r && r.locked && !r.authed ? 'login' : 'ok'),
+    );
+  }, []);
+  if (status === 'checking') return <p className="p-6 text-muted">Loading…</p>;
+  return status === 'login' ? <Login /> : <>{children}</>;
+}
+
 function App() {
   const path = usePath();
   const message = notice.use();
@@ -146,13 +192,17 @@ function App() {
   }, []);
   useEffect(() => {
     const name =
-      NAV.find((n) => n[0] === path)?.[1] ?? { '/platforms': 'Platforms', '/obs': 'OBS setup' }[path];
+      NAV.find((n) => n[0] === path)?.[1] ??
+      ({ '/platforms': 'Platforms', '/obs': 'OBS setup' } as Record<string, string>)[path] ??
+      PUBLIC_PAGES[path]?.[0];
     document.title = name ? `${name} | LiveLoom` : 'LiveLoom: Everything Behind Your Stream';
   }, [path]);
   return (
     <>
       {path === '/app' || path.startsWith('/app/') ? (
-        <AppShell path={path} />
+        <Gate>
+          <AppShell path={path} />
+        </Gate>
       ) : (
         <PublicShell theme={<ThemeButton />}>
           {path === '/' ? (
@@ -161,6 +211,8 @@ function App() {
             <Platforms />
           ) : path === '/obs' ? (
             <ObsGuide />
+          ) : PUBLIC_PAGES[path] ? (
+            PUBLIC_PAGES[path]![1]()
           ) : (
             <NotFound />
           )}

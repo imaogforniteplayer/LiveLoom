@@ -1,7 +1,164 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { topGifters } from '../../core/stats.ts';
-import type { Snapshot } from '../lib.ts';
-import { Empty, PageHead, Panel, Select } from '../ui.tsx';
+import type { Totals } from '../../core/history.ts';
+import { get, type Snapshot } from '../lib.ts';
+import { download, Empty, PageHead, Panel, Select, SourceTag } from '../ui.tsx';
+
+interface History {
+  days: Record<'demo' | 'live', { day: string; totals: Totals; events: number }[]>;
+  weeks: Record<'demo' | 'live', { week: string; totals: Totals; events: number }[]>;
+  sessions: {
+    id: string;
+    source: 'demo' | 'live';
+    startedAt: string;
+    endedAt: string;
+    events: number;
+    totals: Totals;
+  }[];
+}
+
+function HistoryPanel({ source, refresh }: { source: 'demo' | 'live'; refresh: number }) {
+  const [h, setH] = useState<History | null>(null);
+  const [metric, setMetric] = useState<keyof Totals>('likes');
+  useEffect(() => {
+    void get<History>('/api/history').then(setH);
+  }, [refresh]);
+  if (!h) return <Panel title="History">Loading…</Panel>;
+  const days = h.days[source];
+  const weeks = h.weeks[source];
+  const values = days.map((d) => d.totals[metric]);
+  const max = Math.max(1, ...values);
+  const sessions = h.sessions.filter((x) => x.source === source);
+  const none = days.every((d) => d.events === 0);
+  const W = 600,
+    H = 140,
+    bw = W / days.length;
+  const csv = () =>
+    download(
+      `liveloom-${source}-daily.csv`,
+      [
+        'date,source,events,' + Object.keys(days[0]!.totals).join(','),
+        ...days.map((d) => [d.day, source, d.events, ...Object.values(d.totals)].join(',')),
+      ].join('\n'),
+      'text/csv',
+    );
+  return (
+    <Panel
+      title="History, last 30 days"
+      actions={
+        <>
+          <Select
+            label="Measure"
+            value={metric}
+            options={Object.keys(days[0]!.totals)}
+            onChange={(v) => setMetric(v as keyof Totals)}
+          />
+          <button className="btn self-end" onClick={csv}>
+            Export daily totals (CSV)
+          </button>
+        </>
+      }
+    >
+      <p className="mb-3 text-sm text-muted">
+        <SourceTag source={source} /> Only days the app was running and receiving events are counted.
+      </p>
+      {none ? (
+        <Empty>
+          {source === 'live'
+            ? 'No live days recorded yet. Nothing is connected or nothing has happened.'
+            : 'No demo days recorded yet.'}
+        </Empty>
+      ) : (
+        <>
+          <svg
+            viewBox={`0 0 ${W} ${H + 22}`}
+            role="img"
+            aria-label={`Daily ${metric} for the last 30 days, highest ${max}`}
+            className="w-full"
+          >
+            <line x1="0" x2={W} y1={H} y2={H} stroke="currentColor" opacity=".3" />
+            {values.map((v, i) => (
+              <rect
+                key={days[i]!.day}
+                x={i * bw + 1}
+                width={Math.max(1, bw - 2)}
+                y={H - (v / max) * (H - 14)}
+                height={(v / max) * (H - 14)}
+                rx="2"
+                className="fill-violet"
+              >
+                <title>{`${days[i]!.day}: ${v}`}</title>
+              </rect>
+            ))}
+            <text x="0" y="10" fontSize="10" fill="currentColor" opacity=".7">
+              {max}
+            </text>
+            <text x="0" y={H + 15} fontSize="10" fill="currentColor" opacity=".7">
+              {days[0]!.day}
+            </text>
+            <text x={W} y={H + 15} fontSize="10" textAnchor="end" fill="currentColor" opacity=".7">
+              {days.at(-1)!.day}
+            </text>
+          </svg>
+          <div className="table-wrap mt-3">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Week starting</th>
+                  <th>Events</th>
+                  <th className="capitalize">{metric}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {weeks
+                  .slice(-8)
+                  .reverse()
+                  .map((w) => (
+                    <tr key={w.week}>
+                      <th scope="row">{w.week}</th>
+                      <td>{w.events}</td>
+                      <td>{w.totals[metric]}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <h3 className="mt-4 text-sm font-semibold">Past sessions</h3>
+      {sessions.length ? (
+        <div className="table-wrap mt-2">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Ended</th>
+                <th>Events</th>
+                <th>Likes</th>
+                <th>Gifts</th>
+                <th>Follows</th>
+                <th>Chat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.slice(0, 10).map((x) => (
+                <tr key={x.id}>
+                  <th scope="row">{new Date(x.endedAt).toLocaleString()}</th>
+                  <td>{x.events}</td>
+                  <td>{x.totals.likes}</td>
+                  <td>{x.totals.gifts}</td>
+                  <td>{x.totals.follows}</td>
+                  <td>{x.totals.comments}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty>Sessions appear here after you start a new session.</Empty>
+      )}
+    </Panel>
+  );
+}
 
 export function Analytics({ state }: { state: Snapshot }) {
   const [source, setSource] = useState<'demo' | 'live'>('demo');
@@ -25,7 +182,7 @@ export function Analytics({ state }: { state: Snapshot }) {
     <>
       <PageHead
         title="Session analytics"
-        intro="Totals since the app started or the last new session. They are not stored after a restart."
+        intro="Totals for the current session, then history by day, week and past session. Demo and live data are never added together."
       >
         <Select
           label="Data"
@@ -40,9 +197,11 @@ export function Analytics({ state }: { state: Snapshot }) {
           Export recent events (CSV)
         </a>
       </PageHead>
-      {source === 'live' && (
-        <p className="panel mb-4">There is no live data because no platform is connected.</p>
-      )}
+      {source === 'live' &&
+        state.integrations.twitch.state !== 'connected' &&
+        Object.values(b.totals).every((n) => n === 0) && (
+          <p className="panel mb-4">There is no live data because no platform is connected.</p>
+        )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {Object.entries(b.totals).map(([k, v]) => (
           <div key={k} className="panel">
@@ -85,6 +244,9 @@ export function Analytics({ state }: { state: Snapshot }) {
             Units such as Bits, jewels and currencies are never added together.
           </p>
         </Panel>
+      </div>
+      <div className="mt-4">
+        <HistoryPanel source={source} refresh={Object.values(b.totals).reduce((a, n) => a + n, 0)} />
       </div>
     </>
   );

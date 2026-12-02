@@ -47,11 +47,17 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
         <Brand />
         <nav className="row text-sm" aria-label="Main">
+          <Link to="/features" className="nav-link">
+            Features
+          </Link>
           <Link to="/platforms" className="nav-link">
             Platforms
           </Link>
           <Link to="/obs" className="nav-link">
             OBS setup
+          </Link>
+          <Link to="/help" className="nav-link">
+            Help
           </Link>
           {theme}
           <Link to="/app" className="btn btn-primary">
@@ -62,6 +68,17 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
       <main className="mx-auto max-w-6xl px-4">{children}</main>
       <footer className="mx-auto mt-20 flex max-w-6xl flex-wrap justify-between gap-3 border-t border-line px-4 py-8 text-sm text-muted">
         <span>LiveLoom. Everything Behind Your Stream.</span>
+        <nav className="row" aria-label="Footer">
+          <Link to="/pricing" className="underline">
+            Pricing
+          </Link>
+          <Link to="/about" className="underline">
+            About
+          </Link>
+          <Link to="/contact" className="underline">
+            Contact
+          </Link>
+        </nav>
         <span>
           Early local build. Platform names belong to their owners; LiveLoom is not affiliated with them.
         </span>
@@ -197,22 +214,24 @@ const NOW_WORKING = [
   'Demo events through one universal engine',
   'Automation rules with cooldowns, tests and history',
   'Visual overlay editor with OBS browser source links',
-  'Wheel, giveaway, subathon timer and likeathon',
-  'Text-to-speech queue, chat command preview and viewer points',
-  'Session analytics with CSV export',
+  'Wheel, giveaway, subathon, likeathon, Points Drop and challenges',
+  'Viewer points, levels and a reward store, worked out on the server',
+  'A library of 48 original decorations plus your own uploads',
+  'Twitch sign-in and events, tested against a simulated Twitch',
+  'OBS scene switching, Discord and webhook actions for live events',
+  'Session and daily history with CSV export',
 ];
 const NOT_YET = [
-  'Live connections to any platform',
+  'Live connections for TikTok, YouTube, Kick and others',
+  'A test of the Twitch connection with a real channel',
   'Accounts and cloud sync',
-  'Decoration marketplace',
-  'Streaming gear listings',
+  'A marketplace with purchases or creator payouts',
   'Paid plans and billing',
-  'OBS scene switching, Discord and webhooks',
 ];
 const FAQ = [
   [
     'Does LiveLoom connect to my channel today?',
-    'No. This build runs on demo events. Translators for Twitch, YouTube and Kick data are written and tested, but signing in and receiving live data is not built yet.',
+    'For Twitch, yes: you can sign in and receive live events. That connection has only been tested against a simulated Twitch so far, so treat it as a first trial. Other platforms run on demo events only.',
   ],
   ['Do I need an account?', 'No. The app runs on your own computer and stores its settings there.'],
   [
@@ -323,6 +342,8 @@ const SUPPORT: Record<Support, [string, string]> = {
 const IMPLEMENTED = {
   demo: 'Demo events only',
   normalizer: 'Demo events; data translator written',
+  connector:
+    'Official sign-in and live events are built and tested against a simulated service. Not yet tested with a real channel',
   none: 'Not supported',
 };
 
@@ -332,8 +353,8 @@ export function Platforms() {
       <h1 className="mt-8">Platform support</h1>
       <p className="mt-2 max-w-2xl text-muted">
         The table shows what each platform's official API appears to offer, checked on{' '}
-        {CAPABILITIES_CHECKED_ON}. It is not a list of working connections: LiveLoom has no live platform
-        connection yet.
+        {CAPABILITIES_CHECKED_ON}. It is not a list of working connections: the only live connection built is
+        Twitch, and it has not yet been tested with a real channel.
       </p>
       <div className="panel table-wrap mt-6">
         <table className="data">

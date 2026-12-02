@@ -10,7 +10,13 @@ await mkdir('dist', { recursive: true });
 
 await build({
   entryPoints: { app: 'src/web/main.tsx', overlay: 'src/web/overlay/main.tsx' },
-  bundle: true, outdir: 'dist', format: 'esm', target: 'es2022', jsx: 'automatic', minify: true, logLevel: 'warning',
+  bundle: true,
+  outdir: 'dist',
+  format: 'esm',
+  target: 'es2022',
+  jsx: 'automatic',
+  minify: true,
+  logLevel: 'warning',
   define: { 'process.env.NODE_ENV': '"production"' },
 });
 
@@ -24,7 +30,8 @@ const compiler = await compile(await readFile('src/web/styles.css', 'utf8'), {
 const candidates = new Set();
 for (const entry of await readdir('src/web', { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !entry.name.endsWith('.tsx')) continue;
-  for (const token of (await readFile(join(entry.parentPath, entry.name), 'utf8')).split(/[\s"'`<>{}]+/)) if (token) candidates.add(token);
+  for (const token of (await readFile(join(entry.parentPath, entry.name), 'utf8')).split(/[\s"'`<>{}]+/))
+    if (token) candidates.add(token);
 }
 await writeFile('dist/app.css', compiler.build([...candidates]));
 

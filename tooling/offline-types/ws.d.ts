@@ -3,9 +3,16 @@ declare module 'ws' {
   import type { Duplex } from 'node:stream';
   export class WebSocket {
     static OPEN: number;
-    constructor(url: string, options?: Record<string, unknown>);
-    readyState: number; bufferedAmount: number;
-    send(data: string): void; close(code?: number, reason?: string): void; terminate(): void;
+    constructor(
+      url: string,
+      protocolsOrOptions?: string | string[] | Record<string, unknown>,
+      options?: Record<string, unknown>,
+    );
+    readyState: number;
+    bufferedAmount: number;
+    send(data: string): void;
+    close(code?: number, reason?: string): void;
+    terminate(): void;
     on(event: 'message', cb: (data: Buffer) => void): this;
     on(event: 'close', cb: (code: number) => void): this;
     on(event: 'error', cb: (err: Error) => void): this;
@@ -13,8 +20,12 @@ declare module 'ws' {
     once(event: string, cb: (...args: any[]) => void): this;
   }
   export class WebSocketServer {
-    constructor(options: { noServer: boolean; maxPayload: number });
+    constructor(options: { noServer?: boolean; maxPayload?: number; port?: number; host?: string });
+    clients: Set<WebSocket>;
+    on(event: 'connection', cb: (ws: WebSocket, req: IncomingMessage) => void): this;
+    on(event: 'listening', cb: () => void): this;
+    address(): { port: number } | string | null;
     handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, cb: (ws: WebSocket) => void): void;
-    close(): void;
+    close(cb?: () => void): void;
   }
 }

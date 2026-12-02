@@ -18,6 +18,25 @@ import {
   type Subathon,
 } from './games/timers.ts';
 import { PointsLedger, type PointsTx } from './games/points.ts';
+import { dropSchema, newDrop, rollReward, type Drop } from './games/drop.ts';
+import {
+  applyEvent as applyChallenge,
+  challengeInputSchema,
+  createChallenge,
+  expire,
+  type Challenge,
+} from './games/challenges.ts';
+import {
+  defaultRewards,
+  redeem,
+  refund,
+  rewardListSchema,
+  type RedeemResult,
+  type Redemption,
+  type Reward,
+} from './games/rewards.ts';
+import { addToDay, archive, emptyHistory, type History } from './history.ts';
+import { sanitizeChat } from './chat/outgoing.ts';
 import { CommandBot, commandListSchema, type Command, type Reply } from './chat/commands.ts';
 import { applyEvent, emptyStats, type Stats } from './stats.ts';
 
@@ -33,7 +52,21 @@ export type Effect =
     }
   | { kind: 'sound'; preset: 'chime' | 'pop' | 'fanfare' }
   | { kind: 'tts'; text: string; source: 'demo' | 'live' }
-  | { kind: 'wheel'; spin: Spin };
+  | { kind: 'wheel'; spin: Spin }
+  /** Something to send outside LIVELOOM. Only ever produced for live events. */
+  | { kind: 'outbound'; action: Action; platform: string; event: OutboundEvent }
+  | { kind: 'chat'; text: string; platform: string };
+
+/** The small, fixed set of fields a webhook receives. Nothing else about the event is shared. */
+export interface OutboundEvent {
+  id: string;
+  type: string;
+  platform: string;
+  user?: string;
+  message?: string;
+  rule?: string;
+  at: string;
+}
 
 /** Everything that survives a restart. */
 export interface Saved {
@@ -45,6 +78,11 @@ export interface Saved {
   likeathon: Likeathon;
   points: PointsTx[];
   balances: ReturnType<PointsLedger['entries']>;
+  drop: Drop;
+  challenges: Challenge[];
+  rewards: Reward[];
+  redemptions: Redemption[];
+  history: History;
 }
 
 export const defaultSaved = (): Saved => ({
@@ -111,6 +149,11 @@ export const defaultSaved = (): Saved => ({
   likeathon: newLikeathon(),
   points: [],
   balances: [],
+  drop: newDrop(),
+  challenges: [],
+  rewards: defaultRewards(),
+  redemptions: [],
+  history: emptyHistory(),
 });
 
 export const gameActionSchema = z.discriminatedUnion('type', [
@@ -138,6 +181,14 @@ export const gameActionSchema = z.discriminatedUnion('type', [
       gift: z.number().int().min(0).max(3600),
     }),
   }),
+  z.object({ type: z.literal('drop.open'), drop: dropSchema.omit({ open: true, recent: true }) }),
+  z.object({ type: z.literal('drop.close') }),
+  z.object({ type: z.literal('drop.clear') }),
+  z.object({ type: z.literal('challenge.create'), challenge: challengeInputSchema }),
+  z.object({ type: z.literal('challenge.remove'), id: z.string().min(1).max(60) }),
+  z.object({ type: z.literal('rewards.set'), rewards: rewardListSchema }),
+  z.object({ type: z.literal('redemption.done'), id: z.string().min(1).max(60) }),
+  z.object({ type: z.literal('redemption.refund'), id: z.string().min(1).max(60) }),
   z.object({ type: z.literal('likeathon.reset') }),
   z.object({
     type: z.literal('likeathon.milestones'),
@@ -161,9 +212,22 @@ export class Runtime {
   };
   replies: Reply[] = [];
   lastSpin: Spin | null = null;
-  state: Pick<Saved, 'wheel' | 'giveaway' | 'subathon' | 'likeathon'>;
+  state: Pick<
+    Saved,
+    | 'wheel'
+    | 'giveaway'
+    | 'subathon'
+    | 'likeathon'
+    | 'drop'
+    | 'challenges'
+    | 'rewards'
+    | 'redemptions'
+    | 'history'
+  >;
   private effectListeners: ((e: Effect) => void)[] = [];
   private effectSeq = 0;
+  private idSeq = 0;
+  private dropLast = new Map<string, number>();
 
   constructor(
     saved: Saved,
@@ -178,8 +242,16 @@ export class Runtime {
       giveaway: saved.giveaway,
       subathon: saved.subathon,
       likeathon: saved.likeathon,
+      drop: saved.drop,
+      challenges: saved.challenges,
+      rewards: saved.rewards,
+      redemptions: saved.redemptions,
+      history: saved.history,
     };
     this.events.subscribe((e) => applyEvent(this.stats, e));
+    this.events.subscribe((e) => {
+      this.state.history = addToDay(this.state.history, e);
+    });
     this.events.subscribe((e) => this.points.onEvent(e, this.clock()));
     this.events.subscribe((e) => {
       this.state.giveaway = enter(this.state.giveaway, e);
@@ -190,12 +262,12 @@ export class Runtime {
     this.events.subscribe((e) => {
       this.state.likeathon = onLikes(this.state.likeathon, e);
     });
+    this.events.subscribe((e) => this.playDrop(e));
+    this.events.subscribe((e) => this.playChallenges(e));
+    this.events.subscribe((e) => this.viewerCommands(e));
     this.events.subscribe((e) => {
       const reply = this.bot.handle(e, this.clock());
-      if (reply) {
-        this.replies.unshift(reply);
-        this.replies.length = Math.min(this.replies.length, 50);
-      }
+      if (reply) this.reply(reply);
     });
     this.events.subscribe((e) =>
       this.automations.process(e, this.clock()).forEach((x) => this.perform(x, e)),
@@ -207,6 +279,7 @@ export class Runtime {
   }
   tick() {
     this.automations.tick(this.clock()).forEach((x) => this.perform(x));
+    this.state.challenges = expire(this.state.challenges, this.clock());
   }
   setRules(rules: unknown) {
     return this.automations.setRules(ruleListSchema.parse(rules));
@@ -279,6 +352,38 @@ export class Runtime {
           secondsPer: a.secondsPer,
         });
         break;
+      case 'drop.open':
+        s.drop = {
+          ...s.drop,
+          ...a.drop,
+          open: true,
+          recent: a.drop.source === s.drop.source ? s.drop.recent : [],
+        };
+        this.dropLast.clear();
+        break;
+      case 'drop.close':
+        s.drop = { ...s.drop, open: false };
+        break;
+      case 'drop.clear':
+        s.drop = { ...s.drop, open: false, recent: [] };
+        break;
+      case 'challenge.create':
+        s.challenges = createChallenge(s.challenges, a.challenge, `c${now}-${++this.idSeq}`, now);
+        break;
+      case 'challenge.remove':
+        s.challenges = s.challenges.filter((c) => c.id !== a.id);
+        break;
+      case 'rewards.set':
+        s.rewards = a.rewards;
+        break;
+      case 'redemption.done':
+        s.redemptions = s.redemptions.map((r) =>
+          r.id === a.id && r.status === 'pending' ? { ...r, status: 'done' } : r,
+        );
+        break;
+      case 'redemption.refund':
+        s.redemptions = refund(this.points, s.redemptions, a.id, now);
+        break;
       case 'likeathon.reset':
         s.likeathon = { ...s.likeathon, likes: 0 };
         break;
@@ -288,8 +393,27 @@ export class Runtime {
     }
   }
 
-  /** Starts a fresh stream session. Configuration, winners and points are kept. */
+  /** Spends a viewer's points on a reward. All maths happens here, never in the browser. */
+  redeem(key: string, rewardId: string): RedeemResult {
+    const result = redeem(
+      this.points,
+      this.state.rewards.find((r) => r.id === rewardId),
+      key,
+      `r${this.clock()}-${++this.idSeq}`,
+      this.clock(),
+    );
+    if (result.ok) this.state.redemptions = [result.redemption, ...this.state.redemptions].slice(0, 200);
+    return result;
+  }
+
+  /** Starts a fresh stream session. Configuration, winners and points are kept; the session is archived. */
   resetSession() {
+    this.state.history = archive(
+      this.state.history,
+      this.stats,
+      `s${this.clock()}`,
+      new Date(this.clock()).toISOString(),
+    );
     this.stats = emptyStats();
     this.counters = { demo: Object.create(null), live: Object.create(null) };
     this.replies = [];
@@ -313,10 +437,10 @@ export class Runtime {
   }
 
   private perform(x: Execution, e?: UniversalEvent) {
-    for (const a of x.actions) this.act(a, x.source, e);
+    for (const a of x.actions) this.act(a, x.source, e, x.ruleName);
   }
 
-  private act(a: Action, source: 'demo' | 'live', e?: UniversalEvent) {
+  private act(a: Action, source: 'demo' | 'live', e: UniversalEvent | undefined, ruleName: string) {
     switch (a.type) {
       case 'alert':
         this.emit({
@@ -348,7 +472,132 @@ export class Runtime {
         if (this.state.subathon.source === source)
           this.state.subathon = addTime(this.state.subathon, a.seconds, this.clock());
         break;
+      case 'discord':
+      case 'webhook':
+      case 'obs_scene':
+      case 'chat_message':
+        // Demo events never reach Discord, OBS, a webhook or a chat room.
+        if (source !== 'live') break;
+        if (a.type === 'chat_message') {
+          const text = sanitizeChat(a.text);
+          if (text && e) this.emit({ kind: 'chat', text, platform: e.platform });
+          break;
+        }
+        this.emit({
+          kind: 'outbound',
+          action: a,
+          platform: e?.platform ?? 'custom',
+          event: {
+            id: e?.id ?? `timer-${this.clock()}`,
+            type: e?.type ?? 'timer',
+            platform: e?.platform ?? 'custom',
+            user: e?.user?.name,
+            message: e?.message?.slice(0, 300),
+            rule: ruleName,
+            at: new Date(this.clock()).toISOString(),
+          },
+        });
+        break;
     }
+  }
+
+  private reply(reply: Reply) {
+    this.replies.unshift(reply);
+    this.replies.length = Math.min(this.replies.length, 50);
+    if (reply.source === 'live') {
+      const text = sanitizeChat(reply.text);
+      if (text) this.emit({ kind: 'chat', text, platform: reply.platform });
+    }
+  }
+
+  /** !points and !redeem, answered from the server-side ledger. */
+  private viewerCommands(e: UniversalEvent) {
+    if (e.type !== 'comment' || !e.message || !e.user) return;
+    const [word, ...rest] = e.message.trim().split(/\s+/);
+    const cmd = word?.toLowerCase();
+    if (cmd !== '!points' && cmd !== '!redeem') return;
+    const key = this.points.keyOf(e);
+    const base = {
+      at: this.clock(),
+      command: cmd,
+      user: e.user.name,
+      platform: e.platform,
+      source: e.source,
+    };
+    if (cmd === '!points') {
+      const v = this.points.find(key);
+      this.reply({
+        ...base,
+        text: v ? `${e.user.name}: ${v.balance} points, level ${v.level}` : `${e.user.name}: no points yet`,
+      });
+      return;
+    }
+    const wanted = rest.join(' ').trim().toLowerCase();
+    const reward = this.state.rewards.find(
+      (r) => r.id.toLowerCase() === wanted || r.name.toLowerCase() === wanted,
+    );
+    if (!wanted) {
+      const list = this.state.rewards
+        .filter((r) => r.enabled)
+        .map((r) => `${r.name} (${r.cost})`)
+        .join(', ');
+      this.reply({
+        ...base,
+        text: list ? `Rewards: ${list}. Use !redeem <name>` : 'No rewards are set up yet.',
+      });
+      return;
+    }
+    const r = reward ? this.redeem(key, reward.id) : ({ ok: false, reason: 'unknown_reward' } as const);
+    const text = r.ok
+      ? `${e.user.name} redeemed ${r.redemption.reward}`
+      : {
+          unknown_viewer: 'no points yet',
+          unknown_reward: 'that reward does not exist',
+          disabled: 'that reward is off',
+          not_enough: 'not enough points',
+        }[r.reason];
+    this.reply({ ...base, text: r.ok ? text : `${e.user.name}: ${text}` });
+  }
+
+  private playDrop(e: UniversalEvent) {
+    const d = this.state.drop;
+    if (!d.open || e.source !== d.source || e.type !== 'comment' || !e.user) return;
+    if (e.message?.trim().toLowerCase() !== d.keyword.toLowerCase()) return;
+    const key = this.points.keyOf(e);
+    const now = this.clock();
+    if (now - (this.dropLast.get(key) ?? -Infinity) < d.cooldownSec * 1000) return;
+    this.dropLast.set(key, now);
+    const points = rollReward(d.rewards, this.randomInt);
+    this.points.award(e, points, 'drop', now);
+    this.state.drop = {
+      ...d,
+      recent: [
+        { id: `d${now}-${++this.idSeq}`, user: e.user.name, points, at: now, source: e.source },
+        ...d.recent,
+      ].slice(0, 20),
+    };
+    this.emit({
+      kind: 'alert',
+      id: `a${now}-${++this.effectSeq}`,
+      title: `${e.user.name} caught a drop`,
+      message: `+${points} points`,
+      durationSec: 4,
+      source: e.source,
+    });
+  }
+
+  private playChallenges(e: UniversalEvent) {
+    const { list, won } = applyChallenge(this.state.challenges, e, this.clock());
+    this.state.challenges = list;
+    for (const c of won)
+      this.emit({
+        kind: 'alert',
+        id: `a${this.clock()}-${++this.effectSeq}`,
+        title: 'Challenge complete',
+        message: c.reward ? `${c.title}: ${c.reward}` : c.title,
+        durationSec: 7,
+        source: c.source,
+      });
   }
 
   private emit(effect: Effect) {
