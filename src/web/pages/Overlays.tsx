@@ -1,12 +1,50 @@
 import { TEMPLATES } from '../../core/overlays/templates.ts';
 import type { StoredOverlay } from '../../core/overlays/schema.ts';
 import { navigate, post, say, type Snapshot } from '../lib.ts';
+import { useEffect, useRef, useState } from 'react';
 import { copy, Empty, Link, PageHead, Panel } from '../ui.tsx';
+import { OverlayStage } from '../overlay/Renderer.tsx';
 import { overlaySchema } from '../../core/overlays/schema.ts';
 
 export const sourceUrl = (o: StoredOverlay) => `${location.origin}/o/${o.token}`;
 export const copyUrl = async (o: StoredOverlay) =>
   say((await copy(sourceUrl(o))) ? 'Address copied' : `Copy this address: ${sourceUrl(o)}`);
+
+/** A small, non-interactive picture of the design, drawn with the same code OBS will use. */
+function Thumb({ doc, state }: { doc: StoredOverlay; state: Snapshot }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.2);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setScale(el.clientWidth / doc.width);
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [doc.width]);
+  const { token: _token, ...plain } = doc;
+  return (
+    <div
+      ref={box}
+      className="checker relative mb-3 w-full overflow-hidden rounded-md border border-line"
+      style={{ aspectRatio: `${doc.width} / ${doc.height}`, maxHeight: 260 }}
+      aria-hidden="true"
+    >
+      <div
+        style={{
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+          pointerEvents: 'none',
+          position: 'absolute',
+        }}
+      >
+        <OverlayStage doc={plain} live={state} alerts={[]} preview />
+      </div>
+    </div>
+  );
+}
 
 export function Overlays({ state }: { state: Snapshot }) {
   const create = async (template: string) => {
@@ -69,6 +107,7 @@ export function Overlays({ state }: { state: Snapshot }) {
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         {state.overlays.map((o) => (
           <article key={o.id} className="panel">
+            <Thumb doc={o} state={state} />
             <h2>{o.name}</h2>
             <p className="text-sm text-muted">
               {o.width}×{o.height}, {o.elements.length} elements

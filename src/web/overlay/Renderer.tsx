@@ -172,6 +172,13 @@ function Content({
       ) : editing ? (
         <div className={center}>Add an image address or file</div>
       ) : null;
+    case 'video':
+      // Muted and looping so it can start by itself inside OBS. Only https addresses pass the schema.
+      return /^https:\/\//.test(p.src) ? (
+        <video src={p.src} muted loop autoPlay playsInline className="h-full w-full object-contain" />
+      ) : editing ? (
+        <div className={center}>Add a video address (https, .mp4 or .webm)</div>
+      ) : null;
     case 'counter':
       return (
         <div className={center}>
@@ -368,7 +375,18 @@ export const boxStyle = (el: OverlayElement): CSSProperties => ({
   transform: `rotate(${el.rotation}deg)`,
 });
 
-export function OverlayStage({ doc, live, alerts }: { doc: Overlay; live: LiveData; alerts: AlertEffect[] }) {
+export function OverlayStage({
+  doc,
+  live,
+  alerts,
+  preview = false,
+}: {
+  doc: Overlay;
+  live: LiveData;
+  alerts: AlertEffect[];
+  /** Shows placeholders for things that only appear during a stream. Used for thumbnails. */
+  preview?: boolean;
+}) {
   const [loadedAt] = useState(Date.now());
   return (
     <div
@@ -384,7 +402,7 @@ export function OverlayStage({ doc, live, alerts }: { doc: Overlay; live: LiveDa
         .filter((e) => !e.hidden)
         .map((el) => (
           <div key={el.id} style={boxStyle(el)}>
-            <ElementView el={el} live={live} alerts={alerts} editing={false} loadedAt={loadedAt} />
+            <ElementView el={el} live={live} alerts={alerts} editing={preview} loadedAt={loadedAt} />
           </div>
         ))}
     </div>

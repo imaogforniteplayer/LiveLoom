@@ -6,11 +6,19 @@ import { EventRow } from './Studio.tsx';
 export function Dashboard({ state }: { state: Snapshot }) {
   const { events } = studio.use();
   const t = state.stats.demo.totals;
+  const lt = state.stats.live.totals;
+  const tw = state.integrations.twitch;
+  const twitchLive = tw.state === 'connected';
+  const hasLive = twitchLive || Object.values(lt).some((n) => n > 0);
   return (
     <>
       <PageHead
         title="Welcome to LiveLoom"
-        intro="No platform is connected, so the numbers below come from demo events in this session."
+        intro={
+          twitchLive
+            ? 'Twitch is connected. Live and demo numbers are shown separately and never added together.'
+            : 'No platform is connected, so the numbers below come from demo events in this session.'
+        }
       >
         <button
           className="btn btn-primary"
@@ -35,6 +43,14 @@ export function Dashboard({ state }: { state: Snapshot }) {
         ))}
       </nav>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {hasLive &&
+          Object.entries(lt).map(([k, v]) => (
+            <div key={`live-${k}`} className="panel">
+              <div className="text-sm text-muted capitalize">{k}</div>
+              <div className="text-2xl font-bold tabular-nums">{v}</div>
+              <SourceTag source="live" />
+            </div>
+          ))}
         {Object.entries(t).map(([k, v]) => (
           <div key={k} className="panel">
             <div className="text-sm text-muted capitalize">{k}</div>
@@ -66,7 +82,21 @@ export function Dashboard({ state }: { state: Snapshot }) {
                 .map((p) => (
                   <li key={p.id} className="flex justify-between border-t border-line py-2">
                     <span>{p.name}</span>
-                    <span className="text-muted">Not connected</span>
+                    {p.id === 'twitch' ? (
+                      <span className={twitchLive ? 'font-semibold text-cyan' : 'text-muted'}>
+                        {
+                          {
+                            connected: 'Connected',
+                            connecting: 'Connecting',
+                            waiting_for_approval: 'Waiting for your approval',
+                            signed_out: 'Not connected',
+                            error: 'Needs attention',
+                          }[tw.state]
+                        }
+                      </span>
+                    ) : (
+                      <span className="text-muted">Not connected</span>
+                    )}
                   </li>
                 ))}
             </ul>

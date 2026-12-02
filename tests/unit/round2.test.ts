@@ -316,3 +316,16 @@ test('saved data from version 0.1 still loads with the new defaults', async () =
   assert.deepEqual(data.saved.challenges, []);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('video elements are valid overlay layers and still need an https address', async () => {
+  const { overlaySchema } = await import('../../src/core/overlays/schema.ts');
+  const { createElement, fromTemplate } = await import('../../src/core/overlays/templates.ts');
+  const doc = fromTemplate('blank', 'v', 0);
+  const el = createElement('video', 'e1', doc);
+  assert.equal(el.kind, 'video');
+  const withSrc = (src: string) =>
+    overlaySchema.safeParse({ ...doc, elements: [{ ...el, props: { ...el.props, src } }] }).success;
+  assert.equal(withSrc('https://example.com/loop.mp4'), true);
+  assert.equal(withSrc('http://example.com/loop.mp4'), false);
+  assert.equal(withSrc('javascript:alert(1)'), false);
+});

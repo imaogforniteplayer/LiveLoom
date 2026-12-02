@@ -21,7 +21,7 @@ marketplace business side and the admin dashboard are not started.
 6. **More connectors:** YouTube (OAuth, live chat polling or streaming), Kick (webhooks need a public
    HTTPS endpoint and signature checks).
 7. Marketplace with admin uploads, licences and moderation; subscriptions in Stripe **test mode**;
-   admin dashboard; video overlay element; a hosted text-to-speech option.
+   admin dashboard; a hosted text-to-speech option.
 
 ## Open questions
 

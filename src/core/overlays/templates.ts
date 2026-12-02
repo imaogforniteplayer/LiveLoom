@@ -4,6 +4,7 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   text: { label: 'Text', w: 600, h: 100, text: 'Your text' },
   shape: { label: 'Shape', w: 400, h: 240, text: '' },
   image: { label: 'Image / GIF', w: 400, h: 300, text: '' },
+  video: { label: 'Video loop', w: 640, h: 360, text: '' },
   counter: { label: 'Counter', w: 320, h: 150, text: 'Followers' },
   goal: { label: 'Goal bar', w: 640, h: 120, text: 'Follower goal' },
   recent: { label: 'Recent viewer', w: 520, h: 100, text: 'Latest follower' },
@@ -25,7 +26,8 @@ export function createElement(
   const meta = WIDGETS[kind];
   const w = Math.min(meta.w, canvas.width),
     h = Math.min(meta.h, canvas.height);
-  const bare = kind === 'text' || kind === 'image' || kind === 'alert' || kind === 'wheel';
+  const bare =
+    kind === 'text' || kind === 'image' || kind === 'video' || kind === 'alert' || kind === 'wheel';
   return {
     id,
     kind,

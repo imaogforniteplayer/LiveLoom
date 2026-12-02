@@ -1,11 +1,23 @@
 import type { ReactNode } from 'react';
 import { Link } from '../ui.tsx';
 
-const Page = ({ title, intro, children }: { title: string; intro: string; children: ReactNode }) => (
-  <article className="max-w-3xl pb-6">
+const Page = ({
+  title,
+  intro,
+  children,
+  wide = false,
+}: {
+  title: string;
+  intro: string;
+  children: ReactNode;
+  wide?: boolean;
+}) => (
+  <article className={`${wide ? 'max-w-5xl' : 'max-w-3xl'} pb-6`}>
     <h1 className="mt-8">{title}</h1>
-    <p className="mt-2 text-lg text-muted">{intro}</p>
-    <div className="mt-8 grid gap-4">{children}</div>
+    <p className="mt-2 max-w-3xl text-lg text-muted">{intro}</p>
+    <div className={`mt-8 grid gap-4 ${wide ? 'md:grid-cols-2 [&>*:last-child]:md:col-span-2' : ''}`}>
+      {children}
+    </div>
   </article>
 );
 const Card = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -68,10 +80,7 @@ const AREAS: [string, string, string, string][] = [
 ];
 
 export const Features = () => (
-  <Page
-    title="What is in LIVELOOM"
-    intro="Six areas, built in the open. This page says what works today and what does not."
-  >
+  <Page wide title="What is in LIVELOOM" intro="This page says what works today and what does not.">
     {AREAS.map(([name, to, status, text]) => (
       <section key={name} className="panel">
         <div className="flex flex-wrap items-center justify-between gap-2">

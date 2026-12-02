@@ -602,6 +602,21 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     </Field>
                   </>
                 )}
+                {k === 'video' && (
+                  <>
+                    <Text
+                      className="col-span-2"
+                      label="Video address (https, .mp4 or .webm)"
+                      value={el.props.src.startsWith('https://') ? el.props.src : ''}
+                      placeholder="https://"
+                      onChange={(src) => props({ src })}
+                    />
+                    <p className="col-span-2 text-xs text-muted">
+                      Plays muted and on a loop. Use a short clip you have the right to use. Large files are
+                      better added as a file in OBS itself.
+                    </p>
+                  </>
+                )}
                 {(k === 'counter' || k === 'goal') && (
                   <Select
                     label="Counts"

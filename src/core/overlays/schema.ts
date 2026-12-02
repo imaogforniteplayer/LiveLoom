@@ -4,6 +4,7 @@ export const ELEMENT_KINDS = [
   'text',
   'shape',
   'image',
+  'video',
   'counter',
   'goal',
   'recent',

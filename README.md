@@ -45,7 +45,7 @@ This has been tested in Chromium, **not inside OBS itself**.
 | Automations  | Triggers, conditions, cooldowns, priority, test, duplicate, import/export, history                                                                                                   |
 | Actions      | Alert, sound, speech, points, counter, wheel spin, subathon time, **Discord message, webhook post, OBS scene switch, chat message** (the last four only for live events)             |
 | Overlays     | Drag, resize, rotate, layers, snapping, undo/redo, autosave, templates, export and **import**, secret source URLs                                                                    |
-| Widgets      | Text, shape, image, counter, goal, recent viewer, top gifters, chat, ticker, alert, countdown, subathon, likeathon, wheel                                                            |
+| Widgets      | Text, shape, image, **video loop**, counter, goal, recent viewer, top gifters, chat, ticker, alert, countdown, subathon, likeathon, wheel                                            |
 | Games        | Wheel, giveaway, subathon, likeathon, **Points Drop**, **viewer challenges**                                                                                                         |
 | Points       | Chat, follow, subscription and gift earnings; **levels**; **rewards you define; redeem from Rewards or with `!redeem` in chat; refunds**. All maths runs on the server.              |
 | History      | Daily and weekly totals and archived sessions, kept per source (demo or live)                                                                                                        |
@@ -93,7 +93,7 @@ Try Twitch on a quiet test stream first, and tell us what you see.
 
 Accounts, Supabase connection, cloud sync, subscriptions and billing (Stripe), admin dashboard,
 marketplace with admin uploads and licensing workflow, room codes, moderation tools, other live
-platform connections, video elements, a text-to-speech service (the browser's own voices only), PWA
+platform connections, a text-to-speech service (the browser's own voices only), PWA
 install, ESLint, and the move to Next.js, shadcn/ui and Framer Motion (they could not be installed
 here). Pricing says plainly that nothing is for sale.
 

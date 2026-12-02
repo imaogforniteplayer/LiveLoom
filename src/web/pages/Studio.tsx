@@ -124,7 +124,11 @@ export function Studio() {
         <span className={`tag ${up ? 'tag-live' : 'tag-demo'}`} role="status">
           {up ? 'Server connected' : 'Reconnecting to server'}
         </span>
-        <span className="tag">No platforms connected</span>
+        {state?.integrations.twitch.state === 'connected' ? (
+          <span className="tag tag-live">Twitch connected</span>
+        ) : (
+          <span className="tag">No platforms connected</span>
+        )}
       </PageHead>
       <div className="grid items-start gap-4 xl:grid-cols-[1.6fr_1fr]">
         <Panel

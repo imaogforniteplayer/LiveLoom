@@ -366,6 +366,25 @@ await step('incoming webhook: only the secret address works, and it is a live cu
   assert.equal(e.platform, 'custom');
 });
 
+await step('video layer: appears in a browser source as a muted, looping video', async () => {
+  const base0 = (await api('/api/state')).json.overlays[0];
+  const { token: _t, id: _i, ...doc } = base0;
+  const el = {
+    ...base0.elements[0],
+    id: 'vid1',
+    kind: 'video',
+    name: 'Loop',
+    props: { ...base0.elements[0].props, src: 'https://example.com/loop.mp4' },
+  };
+  const made = await api('/api/overlays/import', { overlay: { ...doc, name: 'Video test', elements: [el] } });
+  assert.equal(made.status, 200);
+  await page.goto(`${base}/o/${made.json.token}`);
+  const v = page.locator('video');
+  await v.waitFor({ state: 'attached' });
+  assert.equal(await v.evaluate((n) => n.muted && n.loop), true);
+  await api(`/api/overlays/${made.json.id}/delete`, {});
+});
+
 await step('public pages: pricing sells nothing, contact invents nothing', async () => {
   for (const path of ['/features', '/pricing', '/about', '/help', '/contact']) {
     const res = await page.goto(base + path);
