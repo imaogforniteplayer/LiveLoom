@@ -1,5 +1,12 @@
 # Architecture
 
+**Browser version (the main one, `docs/`).** `src/web/local/backend.ts` answers the same requests as the
+Node server, inside the page, using `src/core` and browser storage. Overlay links (`src/core/overlays/link.ts`)
+hold the whole design after the `#`; `overlay.html` draws it and gets events from a Twitch chat reader
+(`src/web/local/twitchWatch.ts`), from the Studio tab over a BroadcastChannel, or from the demo
+simulator. OBS (`obsBrowser.ts`) and Discord are called directly from the page. No server, no secrets in
+the repository, no accounts. The diagram below is the desktop copy.
+
 ```
 platform payload ─ adapters ─┐
                              ├─> EventEngine ─> Runtime subscribers (stats, points, games, bot, automations)

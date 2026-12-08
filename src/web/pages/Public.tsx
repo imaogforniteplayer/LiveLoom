@@ -60,13 +60,8 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
             Help
           </Link>
           {theme}
-          {__STATIC__ && (
-            <Link to="/app" className="nav-link">
-              Run it
-            </Link>
-          )}
-          <Link to={__STATIC__ ? '/try' : '/app'} className="btn btn-primary">
-            {__STATIC__ ? 'Try the demo' : 'Open the app'}
+          <Link to="/app" className="btn btn-primary">
+            {__STATIC__ ? 'Open the Studio' : 'Open the app'}
           </Link>
         </nav>
       </header>
@@ -85,7 +80,8 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
           </Link>
         </nav>
         <span>
-          Early local build. Platform names belong to their owners; LiveLoom is not affiliated with them.
+          {__STATIC__ ? 'Early build that runs in your browser.' : 'Early local build.'} Platform names belong
+          to their owners; LiveLoom is not affiliated with them.
         </span>
       </footer>
     </div>
@@ -215,20 +211,34 @@ function OverlayPreview() {
   );
 }
 
-const NOW_WORKING = [
-  'Demo events through one universal engine',
-  'Automation rules with cooldowns, tests and history',
-  'Visual overlay editor with OBS browser source links',
-  'Wheel, giveaway, subathon, likeathon, Points Drop and challenges',
-  'Viewer points, levels and a reward store, worked out on the server',
-  'A library of 48 original decorations plus your own uploads',
-  'Twitch sign-in and events, tested against a simulated Twitch',
-  'OBS scene switching, Discord and webhook actions for live events',
-  'Session and daily history with CSV export',
-];
+const NOW_WORKING = __STATIC__
+  ? [
+      'Runs in your browser: no install, no account, no server',
+      'Overlays as links you paste into OBS or any app that shows a web link',
+      'Demo events through one universal engine',
+      'Automation rules with cooldowns, tests and history',
+      'Visual overlay editor with undo, a library of 48 original decorations and your own uploads',
+      'Wheel, giveaway, subathon, likeathon, Points Drop and challenges',
+      'Viewer points, levels and a reward store (kept in your browser)',
+      'Twitch chat reading with no sign-in, tested against a simulated Twitch chat',
+      'OBS scene switching, Discord and webhook actions for live events',
+      'Session and daily history with CSV export',
+    ]
+  : [
+      'Demo events through one universal engine',
+      'Automation rules with cooldowns, tests and history',
+      'Visual overlay editor with OBS browser source links',
+      'Wheel, giveaway, subathon, likeathon, Points Drop and challenges',
+      'Viewer points, levels and a reward store, worked out on the server',
+      'A library of 48 original decorations plus your own uploads',
+      'Twitch sign-in and events, tested against a simulated Twitch',
+      'OBS scene switching, Discord and webhook actions for live events',
+      'Session and daily history with CSV export',
+    ];
 const NOT_YET = [
   'Live connections for TikTok, YouTube, Kick and others',
   'A test of the Twitch connection with a real channel',
+  ...(__STATIC__ ? ['Twitch follows and chat replies (they need a signed-in app)'] : []),
   'Accounts and cloud sync',
   'A marketplace with purchases or creator payouts',
   'Paid plans and billing',
@@ -236,12 +246,21 @@ const NOT_YET = [
 const FAQ = [
   [
     'Does LiveLoom connect to my channel today?',
-    'For Twitch, yes: you can sign in and receive live events. That connection has only been tested against a simulated Twitch so far, so treat it as a first trial. Other platforms run on demo events only.',
+    __STATIC__
+      ? 'For Twitch, yes: LiveLoom can read a channel’s public chat (chat, cheers, subscriptions, gifts, raids) with no sign-in. That has only been tested against a simulated Twitch chat so far, so treat it as a first trial. Follows are not available this way. Other platforms run on demo events only.'
+      : 'For Twitch, yes: you can sign in and receive live events. That connection has only been tested against a simulated Twitch so far, so treat it as a first trial. Other platforms run on demo events only.',
   ],
-  ['Do I need an account?', 'No. The app runs on your own computer and stores its settings there.'],
+  [
+    'Do I need an account?',
+    __STATIC__
+      ? 'No. LiveLoom runs in your browser and keeps your settings in that browser, so another browser or device starts fresh. Export a design from its editor to keep a copy as a file.'
+      : 'No. The app runs on your own computer and stores its settings there.',
+  ],
   [
     'Will overlays work in OBS?',
-    'Each overlay has a private browser source address for OBS on the same computer. The setup page lists the steps.',
+    __STATIC__
+      ? 'Each overlay becomes a link. Paste it into an OBS Browser Source, or any app that shows a web link. The setup page lists the steps. It has been checked in a desktop browser, not inside OBS or other apps.'
+      : 'Each overlay has a private browser source address for OBS on the same computer. The setup page lists the steps.',
   ],
   ['What does it cost?', 'Nothing is on sale. Plans and billing have not been built.'],
 ];
@@ -262,9 +281,8 @@ export function Home() {
           platform.
         </p>
         <div className="row mt-7">
-          <Link to={__STATIC__ ? '/try' : '/app/studio'} className="btn btn-primary">
-            {__STATIC__ ? 'Try it in your browser' : 'Try Studio with demo events'}{' '}
-            <LuArrowRight aria-hidden="true" />
+          <Link to="/app/studio" className="btn btn-primary">
+            Try Studio with demo events <LuArrowRight aria-hidden="true" />
           </Link>
           <Link to="/platforms" className="btn">
             Check platform support
@@ -281,7 +299,7 @@ export function Home() {
           </p>
           <p className="mt-4">
             <Link to="/app/overlays" className="btn">
-              {__STATIC__ ? 'Run it on your computer' : 'Build an overlay'}
+              Build an overlay
             </Link>
           </p>
         </div>
@@ -299,7 +317,7 @@ export function Home() {
           </p>
           <p className="mt-4">
             <Link to="/app/games" className="btn">
-              {__STATIC__ ? 'Run it on your computer' : 'Open games'}
+              Open games
             </Link>
           </p>
         </div>
@@ -412,14 +430,23 @@ export function Platforms() {
 }
 
 export function ObsGuide() {
-  const steps = [
-    'Start LiveLoom on the same computer as OBS Studio and keep it running.',
-    'Open Overlays, then create or edit a design.',
-    'Select Copy browser source address.',
-    'In OBS, under Sources, select the plus button and choose Browser.',
-    'Paste the address into URL. Set Width and Height to the overlay size shown in the editor, for example 1920 and 1080.',
-    'Select OK. Send a demo event from Studio to confirm that alerts appear.',
-  ];
+  const steps = __STATIC__
+    ? [
+        'Open the Studio, then Overlays, and create or edit a design.',
+        'Select Overlay link. Choose where the link gets its events (a Twitch channel works anywhere) and select Create link.',
+        'Select Copy link.',
+        'In OBS, under Sources, select the plus button and choose Browser.',
+        'Paste the link into URL. Set Width and Height to the overlay size shown in the editor, for example 1920 and 1080.',
+        'Select OK. To check the look first, make a link with sample events.',
+      ]
+    : [
+        'Start LiveLoom on the same computer as OBS Studio and keep it running.',
+        'Open Overlays, then create or edit a design.',
+        'Select Copy browser source address.',
+        'In OBS, under Sources, select the plus button and choose Browser.',
+        'Paste the address into URL. Set Width and Height to the overlay size shown in the editor, for example 1920 and 1080.',
+        'Select OK. Send a demo event from Studio to confirm that alerts appear.',
+      ];
   return (
     <div className="max-w-2xl">
       <h1 className="mt-8">Add an overlay to OBS</h1>
@@ -430,15 +457,42 @@ export function ObsGuide() {
       </ol>
       <div className="panel mt-6 text-sm">
         <h2>Good to know</h2>
-        <p className="mt-2">
-          Treat the address like a password. Anyone who can open it on this computer sees the overlay. If it
-          appears on stream, select New address in the editor.
-        </p>
-        <p className="mt-2">If you hear no alert sound, check the browser source's audio settings in OBS.</p>
-        <p className="mt-2">
-          Other programs with a browser source may accept the same address, but only these OBS steps are
-          written, and no program has been tested with this build. LiveLoom does not control OBS scenes yet.
-        </p>
+        {__STATIC__ ? (
+          <>
+            <p className="mt-2">
+              The link contains the design itself, so it keeps working even when LiveLoom is closed. After you
+              change the design, create the link again. The link never contains a password, token or webhook
+              address.
+            </p>
+            <p className="mt-2">
+              A link made for a Twitch channel reads that channel's public chat by itself. A link made for the
+              Studio tab only works in a window of the same browser, so capture that window instead of using a
+              Browser Source.
+            </p>
+            <p className="mt-2">
+              If you hear no alert sound, check the browser source's audio settings in OBS.
+            </p>
+            <p className="mt-2">
+              Other apps that show a web link as a source (TikTok LIVE Studio, Streamlabs and similar) may
+              accept the same link, but only these OBS steps are written and no other app has been tested.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="mt-2">
+              Treat the address like a password. Anyone who can open it on this computer sees the overlay. If
+              it appears on stream, select New address in the editor.
+            </p>
+            <p className="mt-2">
+              If you hear no alert sound, check the browser source's audio settings in OBS.
+            </p>
+            <p className="mt-2">
+              Other programs with a browser source may accept the same address, but only these OBS steps are
+              written, and no program has been tested with this build. LiveLoom does not control OBS scenes
+              yet.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

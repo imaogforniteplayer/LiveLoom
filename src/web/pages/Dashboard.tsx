@@ -16,7 +16,7 @@ export function Dashboard({ state }: { state: Snapshot }) {
         title="Welcome to LiveLoom"
         intro={
           twitchLive
-            ? 'Twitch is connected. Live and demo numbers are shown separately and never added together.'
+            ? `${__STATIC__ ? 'Reading Twitch chat' : 'Twitch is connected'}. Live and demo numbers are shown separately and never added together.`
             : 'No platform is connected, so the numbers below come from demo events in this session.'
         }
       >

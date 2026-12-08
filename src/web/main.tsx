@@ -35,8 +35,6 @@ import { Gear } from './pages/Gear.tsx';
 import { Integrations } from './pages/Integrations.tsx';
 import { Login, Settings } from './pages/Settings.tsx';
 import { About, Contact, Features, Help, Pricing } from './pages/Info.tsx';
-import { Try } from './pages/Try.tsx';
-import { RunLocally } from './pages/RunLocally.tsx';
 
 const NAV = [
   ['/app', 'Dashboard', LuHouse],
@@ -59,7 +57,6 @@ const PUBLIC_PAGES: Record<string, [string, () => ReactNode]> = {
   '/about': ['About', About],
   '/help': ['Help', Help],
   '/contact': ['Contact', Contact],
-  ...(__STATIC__ ? { '/try': ['Try it', Try] as [string, () => ReactNode] } : {}),
 };
 
 function ThemeButton() {
@@ -86,7 +83,7 @@ function AppShell({ path }: { path: string }) {
   useEffect(() => setOpen(false), [path]);
   const editor = path.match(/^\/app\/overlays\/([\w-]+)$/);
   const page = () => {
-    if (!state) return <Empty>{up ? 'Loading…' : 'Connecting to the LiveLoom server…'}</Empty>;
+    if (!state) return <Empty>{up ? 'Loading…' : 'Starting LiveLoom…'}</Empty>;
     if (editor) return <Editor state={state} id={editor[1]!} />;
     switch (path) {
       case '/app':
@@ -202,15 +199,13 @@ function App() {
   }, [path]);
   return (
     <>
-      {!__STATIC__ && (path === '/app' || path.startsWith('/app/')) ? (
+      {path === '/app' || path.startsWith('/app/') ? (
         <Gate>
           <AppShell path={path} />
         </Gate>
       ) : (
         <PublicShell theme={<ThemeButton />}>
-          {__STATIC__ && (path === '/app' || path.startsWith('/app/')) ? (
-            <RunLocally />
-          ) : path === '/' ? (
+          {path === '/' ? (
             <Home />
           ) : path === '/platforms' ? (
             <Platforms />

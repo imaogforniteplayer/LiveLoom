@@ -229,7 +229,7 @@ export function createApp(options: {
       dataBytes = statSync(join(options.dataDir, 'state.json')).size;
     } catch {}
     return {
-      version: '0.2.0',
+      version: '0.3.0',
       node: process.version,
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
       dataBytes,

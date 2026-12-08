@@ -122,10 +122,10 @@ export function Studio() {
     <>
       <PageHead title="Studio" intro="Watch events arrive and test what happens next.">
         <span className={`tag ${up ? 'tag-live' : 'tag-demo'}`} role="status">
-          {up ? 'Server connected' : 'Reconnecting to server'}
+          {__STATIC__ ? 'Running in this browser' : up ? 'Server connected' : 'Reconnecting to server'}
         </span>
         {state?.integrations.twitch.state === 'connected' ? (
-          <span className="tag tag-live">Twitch connected</span>
+          <span className="tag tag-live">{__STATIC__ ? 'Reading Twitch chat' : 'Twitch connected'}</span>
         ) : (
           <span className="tag">No platforms connected</span>
         )}

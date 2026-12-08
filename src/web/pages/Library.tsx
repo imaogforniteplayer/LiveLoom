@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES, searchCatalog, type Decoration } from '../../core/library/catalog.ts';
-import { get, post, say, type Snapshot } from '../lib.ts';
+import { get, libraryFile, post, say, type Snapshot } from '../lib.ts';
 import { Check, Empty, PageHead, Panel, Select, Text } from '../ui.tsx';
 
-const fileUrl = (id: string) => `/api/library/file/${id}`;
+const fileUrl = libraryFile;
 
 function Upload() {
   const [name, setName] = useState('');
@@ -206,7 +206,11 @@ export function Library({ state }: { state: Snapshot }) {
               >
                 Add to overlay
               </button>
-              <a className="btn" href={`${fileUrl(d.id)}?download=1`} download>
+              <a
+                className="btn"
+                href={__STATIC__ ? fileUrl(d.id) : `${fileUrl(d.id)}?download=1`}
+                download={d.name}
+              >
                 Download
               </a>
               {collection && (

@@ -2,21 +2,43 @@
 
 **Everything Behind Your Stream.**
 
-Version 0.2.0 is an early, single-user build that runs on your own computer. Demo mode works with no
-setup. It can also connect to **Twitch** and **OBS Studio** and post to **Discord** and web addresses,
-but those four connections have only been tested against simulated servers, not real ones (see
+Version 0.3.0 is an early, single-user build. **It runs in the browser**: open the website and the Studio
+runs inside the page, with no install, no account and no server. Overlays are **links** that you paste
+into OBS or any app that shows a web link. A desktop copy that runs on your own computer (Node.js) is
+still in this repository, but the website is the main way to use LiveLoom.
+
+Demo mode works with no setup. In the browser it can read a **Twitch** channel's public chat, switch
+**OBS Studio** scenes and post to **Discord** and web addresses, but those connections have only been
+tested against simulated servers, not real ones (see
 [What has and has not been tested](#what-has-and-has-not-been-tested)).
 
-## The website
+## The website (the browser version)
 
-The website (home, features, platforms, pricing, help and a **try-it-in-your-browser demo**) is a static
-build in `docs/`, made for GitHub Pages. It cannot run the Studio, because the Studio needs the local
-server. The demo runs the real event engine inside the page, labelled as demo, and saves nothing.
-After changing the interface, run `npm run build:site` and commit `docs/`. In GitHub, set Pages to
-deploy from the `main` branch, folder `/docs` (a root `index.html` also forwards to `docs/`).
-`npm run test:site` checks the built site in a browser.
+The whole product is a static build in `docs/`, made for GitHub Pages. The Studio's engine runs inside
+the page and keeps everything in **that browser's storage** (so another browser or device starts fresh,
+and clearing site data erases it; Settings has a backup download and an erase button).
 
-## Run it
+**Overlay links.** In Overlays, select **Overlay link** on a design, choose where it gets its events and
+copy the link. The design is stored inside the link (after the `#`, which is never sent to any website),
+so it keeps working when LiveLoom is closed. After editing a design, create the link again. A link never
+holds a password, token or webhook address. The three choices:
+
+- **A Twitch channel**: the overlay page reads that channel's public chat itself (chat, cheers,
+  subscriptions, gifts, raids). No sign-in. Follows are not available (Twitch only sends them to a
+  signed-in app) and nothing can be sent to chat. Your rules, commands and wheel are copied into the link.
+- **This LiveLoom tab**: mirrors the Studio live and follows edits. Browsers keep each app's data
+  apart, so it only works in a window of the same browser, **not inside OBS's own Browser Source**
+  (capture that window instead).
+- **Sample events**: to check the look.
+
+Points, levels and rewards live in the browser, so anyone with access to that browser can change them.
+They are friendly scores, not anything of value.
+
+After changing the interface run `npm run build:site` and commit `docs/`. In GitHub, set Pages to deploy
+from the `main` branch, folder `/docs` (a root `index.html` also forwards to `docs/`).
+`npm run test:site` drives the built site in a browser.
+
+## Run the desktop copy (optional)
 
 Needs Node.js 22 or newer.
 
@@ -41,9 +63,10 @@ No lock file is committed yet: this build was made without registry access. Comm
 
 ## Add an overlay to OBS
 
-Open **Overlays**, edit a design, select **Copy browser source address**, then add a Browser source in
-OBS with that URL and the overlay's width and height. OBS must run on the same computer.
-This has been tested in Chromium, **not inside OBS itself**.
+Open **Overlays**, edit a design, select **Overlay link**, create the link and copy it, then add a
+Browser source in OBS with that URL and the overlay's width and height. (The desktop copy instead gives
+a private address that only works on the same computer.) This has been tested in Chromium, **not inside
+OBS itself or any other app**.
 
 ## What works
 
@@ -66,7 +89,13 @@ This has been tested in Chromium, **not inside OBS itself**.
 
 ## Connections: what is real
 
-- **Twitch** (official). Sign in with your own Twitch application's client id using Twitch's device-code
+- **In the browser**, Twitch is read through its public chat feed (IRC over WebSocket, official and
+  documented) with no sign-in. OBS is reached from the page at `ws://localhost` (Chrome, Edge and
+  Firefox allow it, Safari does not). Discord confirms each message; other web addresses are sent
+  without a readable reply, so "sent" there means sent, not confirmed. Addresses and the OBS password
+  are kept in the browser's storage and are never put in overlay links. Chat replies, follows and the
+  secret trigger address need the desktop copy.
+- **Twitch** (desktop copy, official). Sign in with your own Twitch application's client id using Twitch's device-code
   page. LiveLoom never sees your Twitch password. It subscribes to chat, follows, subscriptions, gifted
   subscriptions, Bits and raids over EventSub WebSocket, shows which subscriptions Twitch accepted, and
   can post chat messages as you. Tokens are stored in `data/state.json` on this computer only and are
@@ -89,6 +118,10 @@ Tested automatically (`npm test`, `npm run test:e2e`, `npm run test:db`):
 - The Twitch connector against a **fake Twitch** (sign-in polling, scopes, subscriptions, reconnect
   messages, silent connections, token refresh, chat sending, revoking). The fake follows Twitch's
   documentation, but **it has never talked to the real Twitch.**
+- The browser engine, the Twitch chat reader (including its chat parser and reconnects), the browser OBS
+  client, Discord sending and overlay links, in unit tests and in Chromium end-to-end tests
+  (`npm run test:site`) against a **fake Twitch chat**, a **fake OBS** and an intercepted Discord
+  address. Overlay links were opened as separate pages in desktop Chromium.
 - The OBS client against a **fake obs-websocket server** that checks the SHA-256 password challenge.
   **It has never controlled a real OBS.**
 - Discord and webhook sending against injected network functions. **Nothing real was posted.**
@@ -96,7 +129,7 @@ Tested automatically (`npm test`, `npm run test:e2e`, `npm run test:db`):
 Also run on GitHub Actions (Ubuntu, Node 22, a real `npm install` and the official React and `ws` types):
 typecheck, unit tests, build, browser tests and the database tests all passed on 8 December 2026.
 
-Not tested: real Twitch, real OBS, real Discord, overlays inside OBS, a real Supabase project, ESLint
+Not tested: real Twitch (chat feed or sign-in), real OBS, real Discord, overlay links inside OBS or any other app (TikTok LIVE Studio and similar), Safari and Firefox, a real Supabase project, ESLint
 (not set up), Windows or macOS.
 
 Try Twitch on a quiet test stream first, and tell us what you see.
@@ -158,7 +191,8 @@ for Supabase's `auth` schema. It has not been run against a real Supabase projec
 npm run typecheck
 npm test
 npm run build
-npm run test:e2e      # needs: npx playwright install chromium
+npm run test:e2e      # desktop copy; needs: npx playwright install chromium
+npm run test:site     # the browser version, after npm run build:site
 npm run test:db       # needs PostgreSQL
 npm run format:check
 ```
@@ -168,10 +202,10 @@ Without registry access, use `node scripts/link-offline-deps.mjs` and `tsc -p ts
 
 ## Deployment
 
-This build is for local use and **must not be deployed publicly**. Nothing in this repository deploys
-or publishes anything. See `docs/ROADMAP.md`.
+The browser version is the static `docs/` folder, served by GitHub Pages from `main`. It has no server and
+no secrets. The desktop copy **must not be deployed publicly**. See `docs/ROADMAP.md`.
 
 ## Install as an app
 
-Your browser may offer to install LiveLoom as a window of its own (a web app manifest is served).
-It still runs from the local server, so start LiveLoom first. There is no offline mode.
+The desktop copy serves a web app manifest so a browser may offer to install it. It still runs from the
+local server. The website has no install step and no offline mode.

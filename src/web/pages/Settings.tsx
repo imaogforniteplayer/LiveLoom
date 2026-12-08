@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { auth, post, say, type Snapshot } from '../lib.ts';
+import { auth, post, saveFile, say, wipeBrowserData, type Snapshot } from '../lib.ts';
 import { Check, Field, PageHead, Panel } from '../ui.tsx';
 
 function Lock({ state }: { state: Snapshot }) {
@@ -153,7 +153,7 @@ function Health({ state }: { state: Snapshot }) {
   const h = state.health;
   const rows: [string, string][] = [
     ['Version', h.version],
-    ['Node.js', h.node],
+    [__STATIC__ ? 'Runs in' : 'Node.js', __STATIC__ ? 'This browser tab' : h.node],
     ['Running for', duration(h.uptimeSec)],
     ['Saved data', `${(h.dataBytes / 1024).toFixed(1)} KB`],
     ['Rules, overlays, uploads', `${h.rules}, ${h.overlays}, ${h.uploads}`],
@@ -191,39 +191,90 @@ export function Settings({ state }: { state: Snapshot }) {
     <>
       <PageHead title="Settings" intro="Security, backups and what this build is." />
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Lock state={state} />
+        {!__STATIC__ && <Lock state={state} />}
         <ChatSafety state={state} />
         <Health state={state} />
         <Panel title="Backup">
           <p className="text-sm text-muted">
             Downloads your rules, commands, wheel, rewards, gear and overlay designs. It leaves out every
             secret: sign-in tokens, passwords, destination addresses and overlay browser source addresses.
+            Restoring from a backup is not built yet; to move a design, use Export in its editor and Import on
+            the Overlays page.
           </p>
-          <a className="btn mt-3" href="/api/export" download>
-            Download backup
-          </a>
+          {__STATIC__ ? (
+            <div className="row mt-3">
+              <button className="btn" onClick={() => saveFile('export')}>
+                Download backup
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  if (
+                    confirm(
+                      'Erase everything LiveLoom keeps in this browser (designs, rules, points, uploads)? Download a backup first. This cannot be undone.',
+                    )
+                  )
+                    wipeBrowserData();
+                }}
+              >
+                Erase data in this browser
+              </button>
+            </div>
+          ) : (
+            <a className="btn mt-3" href="/api/export" download>
+              Download backup
+            </a>
+          )}
         </Panel>
         <Panel title="Where your data lives">
-          <ul className="list-disc pl-5 text-sm text-muted">
-            <li>
-              Everything is saved in a data folder on this computer. Nothing is sent to a LIVELOOM server,
-              because there is none.
-            </li>
-            <li>
-              The server only listens on this computer (127.0.0.1) and checks the address and origin of every
-              request.
-            </li>
-            <li>
-              Streaming account passwords are never asked for or stored. Platform sign-in uses the platform's
-              own approval page.
-            </li>
-            <li>There are no accounts, cloud sync or payments in this build, and nothing is for sale.</li>
-          </ul>
+          {__STATIC__ ? (
+            <ul className="list-disc pl-5 text-sm text-muted">
+              <li>
+                Everything is saved in this browser on this device. Nothing is sent to a LIVELOOM server,
+                because there is none and there are no accounts.
+              </li>
+              <li>
+                Clearing this site's data in your browser erases it, and another browser or device will not
+                see it. Download a backup to keep a copy.
+              </li>
+              <li>
+                Points and rewards are kept in your browser, so they can be edited by anyone with access to
+                this browser. Treat them as friendly scores, not as anything of value.
+              </li>
+              <li>
+                Streaming account passwords are never asked for or stored. The Twitch connection reads public
+                chat and needs no sign-in.
+              </li>
+              <li>
+                Discord and webhook addresses you add are kept in this browser and are never put in overlay
+                links.
+              </li>
+            </ul>
+          ) : (
+            <ul className="list-disc pl-5 text-sm text-muted">
+              <li>
+                Everything is saved in a data folder on this computer. Nothing is sent to a LIVELOOM server,
+                because there is none.
+              </li>
+              <li>
+                The server only listens on this computer (127.0.0.1) and checks the address and origin of
+                every request.
+              </li>
+              <li>
+                Streaming account passwords are never asked for or stored. Platform sign-in uses the
+                platform's own approval page.
+              </li>
+              <li>There are no accounts, cloud sync or payments in this build, and nothing is for sale.</li>
+            </ul>
+          )}
         </Panel>
         <Panel title="About this build">
           <p className="text-sm text-muted">
-            LIVELOOM is an early local build for one person. Demo data and live data are labelled everywhere
-            and are never mixed in totals. See the README for what is tested and what is not.
+            {__STATIC__
+              ? 'LIVELOOM runs in your browser in this build, for one person.'
+              : 'LIVELOOM is an early local build for one person.'}{' '}
+            Demo data and live data are labelled everywhere and are never mixed in totals. See the README for
+            what is tested and what is not.
           </p>
         </Panel>
       </div>

@@ -215,7 +215,12 @@ export function renderBuiltIn(id: string): string | null {
   return MAKERS[m[1] as Category](p.a, p.b, i).svg;
 }
 
-export const svgDataUri = (s: string) => `data:image/svg+xml;base64,${Buffer.from(s).toString('base64')}`;
+export const svgDataUri = (s: string) => {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x2000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x2000));
+  return `data:image/svg+xml;base64,${btoa(bin)}`;
+};
 
 export interface Query {
   q?: string;

@@ -12,8 +12,9 @@ import type { Drop } from '../core/games/drop.ts';
 import type { Challenge } from '../core/games/challenges.ts';
 import type { Redemption, Reward } from '../core/games/rewards.ts';
 import type { GearItem } from '../core/gear.ts';
-import type { ObsStatus } from '../server/integrations/obs.ts';
+import type { ObsStatus } from './local/obsBrowser.ts';
 import type { TwitchStatus } from '../server/integrations/twitch.ts';
+import { local } from './local/backend.ts';
 
 export interface LiveData {
   stats: Stats;
@@ -122,17 +123,23 @@ export function say(text: string, bad = false) {
   noticeTimer = setTimeout(() => notice.set(null), bad ? 8000 : 2500);
 }
 
-/** Sends a change to the local server. Shows the error and returns null if it fails. */
+/** One request to the Studio engine: the desktop server, or (on the website) the engine in this tab. */
+async function call(method: 'GET' | 'POST', path: string, body?: unknown) {
+  if (__STATIC__) return local().request(method, path, body ?? {});
+  const res = await fetch(path, {
+    method,
+    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+    body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+  });
+  return { status: res.status, data: await res.json() };
+}
+
+/** Sends a change to the Studio. Shows the error and returns null if it fails. */
 export async function post<T = { ok: boolean }>(path: string, body: unknown = {}): Promise<T | null> {
   try {
-    const res = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (res.status === 401 && data.error === 'locked') auth.set('login');
-    if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+    const { status, data } = await call('POST', path, body);
+    if (status === 401 && data.error === 'locked') auth.set('login');
+    if (status >= 400) throw new Error(data.error ?? `Request failed (${status})`);
     return data as T;
   } catch (err) {
     say(
@@ -146,13 +153,32 @@ export async function post<T = { ok: boolean }>(path: string, body: unknown = {}
 }
 export async function get<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(path);
-    const data = await res.json();
-    if (res.status === 401) auth.set('login');
-    return res.ok ? (data as T) : null;
+    const { status, data } = await call('GET', path);
+    if (status === 401) auth.set('login');
+    return status < 400 ? (data as T) : null;
   } catch {
     return null;
   }
+}
+/** A picture from the Library. The desktop server serves it; the website holds it in the tab. */
+export const libraryFile = (id: string) =>
+  __STATIC__ ? (local().fileDataUri(id) ?? '') : `/api/library/file/${id}`;
+/** Erases all of LiveLoom's data in this browser, then reloads. */
+export function wipeBrowserData() {
+  local().wipe();
+  location.reload();
+}
+/** Saves a file the Studio made (events CSV or the backup). */
+export function saveFile(kind: 'csv' | 'export') {
+  const f = local().download(kind);
+  const url = URL.createObjectURL(new Blob([f.text], { type: f.type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = f.filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export const demo = (body: Record<string, unknown>) => post('/api/demo', body);
 
@@ -192,19 +218,22 @@ export const studio = createValue<{ up: boolean; state: Snapshot | null; events:
   events: [],
 });
 export const effects = new Set<(e: Effect) => void>();
-export const startStudio = () =>
-  connect(
-    '/ws/studio',
-    (m) => {
-      const s = studio.get();
-      if (m.kind === 'hello') studio.set({ up: true, state: m.state, events: m.events });
-      else if (m.kind === 'state') studio.set({ ...s, state: { ...s.state, ...m.state } });
-      else if (m.kind === 'event') studio.set({ ...s, events: [...s.events, m.event].slice(-500) });
-      else if (m.kind === 'cleared') studio.set({ ...s, events: [] });
-      else if (m.kind === 'effect') effects.forEach((f) => f(m.effect));
-    },
-    (up) => studio.set({ ...studio.get(), up }),
-  );
+export const startStudio = () => {
+  const onMessage = (m: any) => {
+    const s = studio.get();
+    if (m.kind === 'hello') studio.set({ up: true, state: m.state, events: m.events });
+    else if (m.kind === 'state') studio.set({ ...s, state: { ...s.state, ...m.state } });
+    else if (m.kind === 'event') studio.set({ ...s, events: [...s.events, m.event].slice(-500) });
+    else if (m.kind === 'cleared') studio.set({ ...s, events: [] });
+    else if (m.kind === 'effect') effects.forEach((f) => f(m.effect));
+  };
+  if (__STATIC__) {
+    const stop = local().subscribe(onMessage);
+    studio.set({ ...studio.get(), up: true });
+    return stop;
+  }
+  return connect('/ws/studio', onMessage, (up) => studio.set({ ...studio.get(), up }));
+};
 
 export function useNow(interval = 500) {
   const [now, setNow] = useState(Date.now());

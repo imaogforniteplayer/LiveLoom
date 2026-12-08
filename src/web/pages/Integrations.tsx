@@ -132,6 +132,87 @@ function Twitch({ state }: { state: Snapshot }) {
   );
 }
 
+/** Website version: reads a channel's public chat. No sign-in, no token, nothing stored but the name. */
+function TwitchWatch({ state }: { state: Snapshot }) {
+  const t = state.integrations.twitch;
+  const [channel, setChannel] = useState(t.login ?? '');
+  const on = t.state !== 'signed_out';
+  return (
+    <Panel title="Twitch (chat feed)">
+      <p className="text-sm text-muted">
+        Reads a channel's public chat straight from this page: chat, cheers, subscriptions, gifted
+        subscriptions and raids. There is no sign-in and no token, because Twitch lets anyone read public
+        chat. Follows are not included (Twitch only sends them to a signed-in app) and LiveLoom cannot write
+        in chat from here.
+      </p>
+      <p className="panel mt-3 text-sm">
+        <b>Not yet tested against a real channel.</b> The reader was tested against a simulated Twitch chat.
+        Try it on a quiet channel first and tell us what you see.
+      </p>
+      <p role="status" className="mt-3 font-semibold">
+        {on ? `${STATE_TEXT[t.state]}${t.login ? `: ${t.login}` : ''}` : 'Not reading any channel'}
+      </p>
+      {t.error && (
+        <p role="alert" className="mt-1 text-sm text-danger">
+          {t.error}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <Text
+          label="Twitch channel"
+          value={channel}
+          maxLength={26}
+          placeholder="yourchannel"
+          onChange={setChannel}
+          className="min-w-64 flex-1"
+        />
+        <button
+          className="btn btn-primary"
+          disabled={!channel.trim()}
+          onClick={async () => (await post('/api/twitch/watch', { channel })) && say('Reading chat')}
+        >
+          {on ? 'Switch channel' : 'Start reading chat'}
+        </button>
+        {on && (
+          <button className="btn" onClick={() => void post('/api/twitch/stop')}>
+            Stop
+          </button>
+        )}
+      </div>
+      {t.subscriptions.length > 0 && (
+        <div className="table-wrap mt-4">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>What it can see</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.subscriptions.map((s) => (
+                <tr key={s.type}>
+                  <th scope="row">{s.type}</th>
+                  <td>
+                    {s.ok ? (
+                      <span className="tag tag-live">On</span>
+                    ) : (
+                      <span className="text-danger">Off: {s.reason}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        This tab has to stay open while you stream, unless you use an overlay link made for your Twitch
+        channel: those read chat on their own.
+      </p>
+    </Panel>
+  );
+}
+
 function Obs({ state }: { state: Snapshot }) {
   const o = state.integrations.obs;
   const [host, setHost] = useState(o.config?.host ?? '127.0.0.1');
@@ -143,7 +224,9 @@ function Obs({ state }: { state: Snapshot }) {
     <Panel title="OBS Studio">
       <p className="text-sm text-muted">
         Lets rules switch scenes. In OBS, open Tools, then WebSocket Server Settings, and turn the server on.
-        The password stays on this computer and is never shown again.
+        The password stays {__STATIC__ ? 'in this browser' : 'on this computer'} and is never shown again.
+        {__STATIC__ &&
+          ' Chrome, Edge and Firefox let this page reach OBS on your own computer; Safari does not.'}
       </p>
       <p role="status" className="mt-3 font-semibold">
         {STATE_TEXT[o.state]}
@@ -229,8 +312,10 @@ function Destinations({ state }: { state: Snapshot }) {
     <Panel title="Discord and webhooks">
       <p className="text-sm text-muted">
         Rules can post to a Discord channel or call a web address when a live event happens. These addresses
-        work like passwords, so LIVELOOM keeps them on this computer and never shows them again. Demo events
-        and rule tests never send anything.
+        work like passwords, so LIVELOOM keeps them {__STATIC__ ? 'in this browser' : 'on this computer'} and
+        never shows them again. Demo events and rule tests never send anything.
+        {__STATIC__ &&
+          ' Discord confirms each message. Other web addresses are sent without a reply LiveLoom can read, so "sent" means sent, not confirmed. Sending only happens while this tab is open.'}
       </p>
       {list.length ? (
         <ul className="mt-3 text-sm">
@@ -361,10 +446,10 @@ export function Integrations({ state }: { state: Snapshot }) {
         </Link>
       </PageHead>
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Twitch state={state} />
+        {__STATIC__ ? <TwitchWatch state={state} /> : <Twitch state={state} />}
         <Obs state={state} />
         <Destinations state={state} />
-        <IncomingHook state={state} />
+        {!__STATIC__ && <IncomingHook state={state} />}
         <Panel title="Other platforms">
           <ul className="text-sm">
             {PLATFORMS.filter((p) => p.id !== 'twitch' && p.status !== 'destination').map((p) => (

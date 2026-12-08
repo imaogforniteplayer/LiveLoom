@@ -1,6 +1,6 @@
 # Where to resume
 
-0.2.0 covers parts of phases 1 to 8 and 10, plus a first database migration. Accounts, billing, the
+0.3.0 moves the product into the browser (static site, in-page Studio, overlay links). It covers parts of phases 1 to 8 and 10, plus a first database migration. Accounts, billing, the
 marketplace business side and the admin dashboard are not started.
 
 ## Next, in order
@@ -8,7 +8,7 @@ marketplace business side and the admin dashboard are not started.
 1. **Tidy up:** GitHub Actions has now run `npm install`, the typecheck with the official React and `ws`
    types, all tests and the database job successfully. Still to do: commit `package-lock.json` and
    switch CI to `npm ci`, delete `tooling/offline-types` and `tsconfig.offline.json`, add ESLint.
-2. **Real-world checks nobody has done yet:** an overlay inside OBS (Windows, macOS); the Twitch
+2. **Real-world checks nobody has done yet:** an overlay link inside OBS and other link-based apps; the Twitch chat reader on a quiet real channel; Safari and Firefox; OBS from the page; the Twitch
    connector on a quiet test channel (does every subscription show as accepted, does chat sending
    work, does a reconnect survive a real Twitch maintenance reconnect); OBS scene switching; a real
    Discord webhook.

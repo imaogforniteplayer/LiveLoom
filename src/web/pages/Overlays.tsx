@@ -3,6 +3,7 @@ import type { StoredOverlay } from '../../core/overlays/schema.ts';
 import { navigate, post, say, type Snapshot } from '../lib.ts';
 import { useEffect, useRef, useState } from 'react';
 import { copy, Empty, Link, PageHead, Panel } from '../ui.tsx';
+import { LinkPanel } from './LinkPanel.tsx';
 import { OverlayStage } from '../overlay/Renderer.tsx';
 import { overlaySchema } from '../../core/overlays/schema.ts';
 
@@ -47,6 +48,7 @@ function Thumb({ doc, state }: { doc: StoredOverlay; state: Snapshot }) {
 }
 
 export function Overlays({ state }: { state: Snapshot }) {
+  const [linkFor, setLinkFor] = useState<string | null>(null);
   const create = async (template: string) => {
     const o = await post<StoredOverlay>('/api/overlays', { template });
     if (o) navigate(`/app/overlays/${o.id}`);
@@ -74,7 +76,11 @@ export function Overlays({ state }: { state: Snapshot }) {
     <>
       <PageHead
         title="Overlays"
-        intro="Each design has a private browser source address for OBS on this computer."
+        intro={
+          __STATIC__
+            ? 'Design an overlay, then create a link and paste it into OBS, TikTok LIVE Studio or any app that shows a web link.'
+            : 'Each design has a private browser source address for OBS on this computer.'
+        }
       >
         <label className="btn cursor-pointer">
           Import design (JSON)
@@ -116,12 +122,24 @@ export function Overlays({ state }: { state: Snapshot }) {
               <Link to={`/app/overlays/${o.id}`} className="btn btn-primary">
                 Edit
               </Link>
-              <button className="btn" onClick={() => void copyUrl(o)}>
-                Copy browser source address
-              </button>
-              <a className="btn" href={`/o/${o.token}`} target="_blank" rel="noreferrer">
-                Open
-              </a>
+              {__STATIC__ ? (
+                <button
+                  className="btn"
+                  aria-expanded={linkFor === o.id}
+                  onClick={() => setLinkFor(linkFor === o.id ? null : o.id)}
+                >
+                  Overlay link
+                </button>
+              ) : (
+                <>
+                  <button className="btn" onClick={() => void copyUrl(o)}>
+                    Copy browser source address
+                  </button>
+                  <a className="btn" href={`/o/${o.token}`} target="_blank" rel="noreferrer">
+                    Open
+                  </a>
+                </>
+              )}
               <button className="btn" onClick={() => void post(`/api/overlays/${o.id}/duplicate`)}>
                 Duplicate
               </button>
@@ -135,6 +153,7 @@ export function Overlays({ state }: { state: Snapshot }) {
                 Delete
               </button>
             </div>
+            {__STATIC__ && linkFor === o.id && <LinkPanel o={o} state={state} />}
           </article>
         ))}
       </div>

@@ -26,6 +26,7 @@ import { effects, post, say, type Snapshot } from '../lib.ts';
 import { boxStyle, ElementView, type AlertEffect } from '../overlay/Renderer.tsx';
 import { Check, download, Empty, Field, Link, Num, Panel, Select, Text } from '../ui.tsx';
 import { copyUrl } from './Overlays.tsx';
+import { LinkPanel } from './LinkPanel.tsx';
 
 const SIZES: [string, string][] = [
   ['1920x1080', 'Landscape 1920×1080'],
@@ -52,6 +53,7 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
   const doc = draft ?? history.present;
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0);
+  const [showLink, setShowLink] = useState(false);
   const [fit, setFit] = useState(0.4);
   const [grid, setGrid] = useState(true);
   const [preview, setPreview] = useState(false);
@@ -303,20 +305,33 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
           >
             Export
           </button>
-          <button
-            className="btn"
-            onClick={() => {
-              if (confirm('Create a new address? The old browser source will stop working.'))
-                void post(`/api/overlays/${doc.id}/new-url`);
-            }}
-          >
-            New address
-          </button>
-          <button className="btn btn-primary" onClick={() => void copyUrl(stored)}>
-            Copy browser source address
-          </button>
+          {__STATIC__ ? (
+            <button
+              className="btn btn-primary"
+              aria-expanded={showLink}
+              onClick={() => setShowLink(!showLink)}
+            >
+              Overlay link
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn"
+                onClick={() => {
+                  if (confirm('Create a new address? The old browser source will stop working.'))
+                    void post(`/api/overlays/${doc.id}/new-url`);
+                }}
+              >
+                New address
+              </button>
+              <button className="btn btn-primary" onClick={() => void copyUrl(stored)}>
+                Copy browser source address
+              </button>
+            </>
+          )}
         </div>
       </div>
+      {__STATIC__ && showLink && <LinkPanel o={stored} state={state} />}
       <div className="row mb-3" aria-label="Add an element">
         {ELEMENT_KINDS.map((kind) => (
           <button

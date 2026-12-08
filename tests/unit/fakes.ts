@@ -233,3 +233,35 @@ export async function fakeObs(password: string | null = 'secret') {
       }),
   };
 }
+
+/** A stand-in for Twitch's chat server (IRC over WebSocket), for tests only. */
+export async function fakeChat() {
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await new Promise<void>((r) => wss.on('listening', r));
+  const received: string[] = [];
+  const sockets = new Set<WebSocket>();
+  wss.on('connection', (ws) => {
+    sockets.add(ws);
+    ws.on('close', () => sockets.delete(ws));
+    ws.on('message', (raw) => {
+      for (const line of raw.toString().split('\r\n')) {
+        if (!line) continue;
+        received.push(line);
+        if (line.startsWith('JOIN #'))
+          ws.send(`:justinfan1!justinfan1@justinfan1.tmi.twitch.tv JOIN ${line.slice(5)}\r\n`);
+      }
+    });
+  });
+  return {
+    url: `ws://127.0.0.1:${(wss.address() as { port: number }).port}`,
+    received,
+    clients: () => sockets.size,
+    send: (line: string) => sockets.forEach((s) => s.send(`${line}\r\n`)),
+    dropAll: () => sockets.forEach((s) => s.terminate()),
+    close: () =>
+      new Promise<void>((r) => {
+        for (const c of wss.clients) c.terminate();
+        wss.close(() => r());
+      }),
+  };
+}

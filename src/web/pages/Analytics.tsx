@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { topGifters } from '../../core/stats.ts';
 import type { Totals } from '../../core/history.ts';
-import { get, type Snapshot } from '../lib.ts';
+import { get, saveFile, type Snapshot } from '../lib.ts';
 import { download, Empty, PageHead, Panel, Select, SourceTag } from '../ui.tsx';
 
 interface History {
@@ -193,9 +193,15 @@ export function Analytics({ state }: { state: Snapshot }) {
           ]}
           onChange={(v) => setSource(v as 'demo' | 'live')}
         />
-        <a className="btn self-end" href="/api/events.csv" download>
-          Export recent events (CSV)
-        </a>
+        {__STATIC__ ? (
+          <button className="btn self-end" onClick={() => saveFile('csv')}>
+            Export recent events (CSV)
+          </button>
+        ) : (
+          <a className="btn self-end" href="/api/events.csv" download>
+            Export recent events (CSV)
+          </a>
+        )}
       </PageHead>
       {source === 'live' &&
         state.integrations.twitch.state !== 'connected' &&

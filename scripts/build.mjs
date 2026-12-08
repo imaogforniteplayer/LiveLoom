@@ -10,15 +10,16 @@ const SITE = process.argv.includes('--site');
 const out = SITE ? 'docs' : 'dist';
 if (SITE) {
   // docs/ also holds written documentation, so only generated files are replaced.
-  for (const f of ['index.html', '404.html', 'app.js', 'app.css', 'logo.svg', '.nojekyll'])
+  for (const f of ['index.html', '404.html', 'overlay.html', 'app.js', 'overlay.js', 'app.css', 'logo.svg', '.nojekyll'])
     await rm(join(out, f), { force: true });
 } else await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 await build({
-  entryPoints: SITE
-    ? { app: 'src/web/main.tsx' }
-    : { app: 'src/web/main.tsx', overlay: 'src/web/overlay/main.tsx' },
+  entryPoints: {
+    app: 'src/web/main.tsx',
+    overlay: SITE ? 'src/web/overlay/linkMain.tsx' : 'src/web/overlay/main.tsx',
+  },
   bundle: true,
   outdir: out,
   format: 'esm',
@@ -63,6 +64,7 @@ await writeFile(`${out}/index.html`, page('LiveLoom', 'app.js'));
 await copyFile('public/logo.svg', `${out}/logo.svg`);
 if (SITE) {
   await writeFile(`${out}/404.html`, page('LiveLoom', 'app.js'));
+  await writeFile(`${out}/overlay.html`, page('LiveLoom overlay', 'overlay.js', 'source-page'));
   await writeFile(`${out}/.nojekyll`, '');
 } else {
   await writeFile('dist/overlay.html', page('LiveLoom browser source', 'overlay.js', 'source-page'));

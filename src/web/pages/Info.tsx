@@ -38,7 +38,9 @@ const AREAS: [string, string, string, string][] = [
     'Overlays',
     '/app/overlays',
     'Works',
-    'Visual editor with layers, undo and redo, six starting designs, import and export, and a private browser source address for OBS.',
+    __STATIC__
+      ? 'Visual editor with layers, undo and redo, six starting designs, import and export, and an overlay link for OBS or any app that shows a web link.'
+      : 'Visual editor with layers, undo and redo, six starting designs, import and export, and a private browser source address for OBS.',
   ],
   [
     'Library',
@@ -56,7 +58,9 @@ const AREAS: [string, string, string, string][] = [
     'Rewards',
     '/app/rewards',
     'Works',
-    'Viewer points, levels and a reward store, all calculated on the server.',
+    __STATIC__
+      ? 'Viewer points, levels and a reward store. They are kept in your browser, so treat them as friendly scores.'
+      : 'Viewer points, levels and a reward store, all calculated on the server.',
   ],
   ['Tools', '/app/tools', 'Works', 'Chat commands and a text-to-speech queue.'],
   [
@@ -69,7 +73,9 @@ const AREAS: [string, string, string, string][] = [
     'Integrations',
     '/app/integrations',
     'Partly',
-    'Twitch sign-in and events, OBS scene switching, Discord and webhooks. Tested against simulated services only.',
+    __STATIC__
+      ? 'Twitch chat reading (no sign-in), OBS scene switching, Discord and webhooks. Tested against simulated services only.'
+      : 'Twitch sign-in and events, OBS scene switching, Discord and webhooks. Tested against simulated services only.',
   ],
   [
     'Analytics',
@@ -86,7 +92,7 @@ export const Features = () => (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2>{name}</h2>
           <span className={`tag ${status === 'Works' ? 'tag-live' : 'tag-demo'}`}>
-            {status === 'Works' ? 'Works locally' : 'Partly built'}
+            {status === 'Works' ? (__STATIC__ ? 'Works in your browser' : 'Works locally') : 'Partly built'}
           </span>
         </div>
         <p className="mt-2 text-muted">{text}</p>
@@ -115,8 +121,8 @@ export const Pricing = () => (
   <Page title="Pricing" intro="Nothing is on sale.">
     <Card title="Today">
       <p>
-        This early build runs on your own computer and does not charge for anything. There are no plans, no
-        checkout and no billing.
+        This early build runs {__STATIC__ ? 'in your browser' : 'on your own computer'} and does not charge
+        for anything. There are no plans, no checkout and no billing.
       </p>
       <p>
         No prices are listed because none have been decided. When plans exist they will be shown here with
@@ -170,7 +176,8 @@ export const Help = () => (
           <Link to="/app/overlays" className="underline">
             Overlays
           </Link>
-          , pick a design, edit it, then copy its browser source address.
+          , pick a design, edit it, then{' '}
+          {__STATIC__ ? 'create its overlay link' : 'copy its browser source address'}.
         </li>
         <li>
           Follow the{' '}
@@ -190,22 +197,35 @@ export const Help = () => (
     </Card>
     <Card title="My overlay is blank in OBS">
       <p>
-        Check that LIVELOOM is running, that the address is the one shown for that overlay, and that OBS is on
-        the same computer. If you made a new address, the old one stops working.
+        {__STATIC__
+          ? 'Check that you pasted the whole link (it is long, and cutting it off breaks it). For a Twitch link, check the channel name. A link made for the Studio tab only works in a window of the same browser, not inside OBS’s Browser Source. After you edit a design, create the link again.'
+          : 'Check that LIVELOOM is running, that the address is the one shown for that overlay, and that OBS is on the same computer. If you made a new address, the old one stops working.'}
       </p>
     </Card>
     <Card title="Twitch will not connect">
       <p>
-        Check the client id, finish the code step on twitch.tv, and read the status table in Integrations. A
-        feed marked Off explains why. This connection has only been tested against a simulated Twitch.
+        {__STATIC__
+          ? 'Check the channel name and read the status in Integrations. Follows never appear, because Twitch only sends them to a signed-in app. This reader has only been tested against a simulated Twitch chat.'
+          : 'Check the client id, finish the code step on twitch.tv, and read the status table in Integrations. A feed marked Off explains why. This connection has only been tested against a simulated Twitch.'}
       </p>
     </Card>
-    <Card title="I forgot my password">
-      <p>
-        There is no recovery. Stop LIVELOOM, open the data folder's state file and set the lock entry to null,
-        then start again. Your rules and designs are kept.
-      </p>
-    </Card>
+    {__STATIC__ ? (
+      <Card title="My designs are gone">
+        <p>
+          LiveLoom keeps everything in this browser. Clearing the site's data, using a private window or
+          another browser or device starts you fresh. To keep a design safe, use Export in its editor and save
+          the file; Import on the Overlays page brings it back. The backup in Settings is a copy to read or
+          keep, and restoring from it is not built yet.
+        </p>
+      </Card>
+    ) : (
+      <Card title="I forgot my password">
+        <p>
+          There is no recovery. Stop LIVELOOM, open the data folder's state file and set the lock entry to
+          null, then start again. Your rules and designs are kept.
+        </p>
+      </Card>
+    )}
   </Page>
 );
 
