@@ -5,9 +5,9 @@ marketplace business side and the admin dashboard are not started.
 
 ## Next, in order
 
-1. **Verify on a machine with registry access:** `npm install`, strict `npm run typecheck` (never run
-   with official React or `ws` types), all tests, commit the lock file, delete `tooling/offline-types`,
-   add ESLint.
+1. **Tidy up:** GitHub Actions has now run `npm install`, the typecheck with the official React and `ws`
+   types, all tests and the database job successfully. Still to do: commit `package-lock.json` and
+   switch CI to `npm ci`, delete `tooling/offline-types` and `tsconfig.offline.json`, add ESLint.
 2. **Real-world checks nobody has done yet:** an overlay inside OBS (Windows, macOS); the Twitch
    connector on a quiet test channel (does every subscription show as accepted, does chat sending
    work, does a reconnect survive a real Twitch maintenance reconnect); OBS scene switching; a real

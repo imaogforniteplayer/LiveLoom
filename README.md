@@ -84,8 +84,11 @@ Tested automatically (`npm test`, `npm run test:e2e`, `npm run test:db`):
   **It has never controlled a real OBS.**
 - Discord and webhook sending against injected network functions. **Nothing real was posted.**
 
-Not tested: real Twitch, real OBS, real Discord, overlays inside OBS, a real Supabase project, GitHub
-Actions, `npm install`, ESLint (not set up), Windows or macOS.
+Also run on GitHub Actions (Ubuntu, Node 22, a real `npm install` and the official React and `ws` types):
+typecheck, unit tests, build, browser tests and the database tests all passed on 8 December 2026.
+
+Not tested: real Twitch, real OBS, real Discord, overlays inside OBS, a real Supabase project, ESLint
+(not set up), Windows or macOS.
 
 Try Twitch on a quiet test stream first, and tell us what you see.
 
