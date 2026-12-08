@@ -35,6 +35,8 @@ import { Gear } from './pages/Gear.tsx';
 import { Integrations } from './pages/Integrations.tsx';
 import { Login, Settings } from './pages/Settings.tsx';
 import { About, Contact, Features, Help, Pricing } from './pages/Info.tsx';
+import { Try } from './pages/Try.tsx';
+import { RunLocally } from './pages/RunLocally.tsx';
 
 const NAV = [
   ['/app', 'Dashboard', LuHouse],
@@ -57,6 +59,7 @@ const PUBLIC_PAGES: Record<string, [string, () => ReactNode]> = {
   '/about': ['About', About],
   '/help': ['Help', Help],
   '/contact': ['Contact', Contact],
+  ...(__STATIC__ ? { '/try': ['Try it', Try] as [string, () => ReactNode] } : {}),
 };
 
 function ThemeButton() {
@@ -199,20 +202,25 @@ function App() {
   }, [path]);
   return (
     <>
-      {path === '/app' || path.startsWith('/app/') ? (
+      {!__STATIC__ && (path === '/app' || path.startsWith('/app/')) ? (
         <Gate>
           <AppShell path={path} />
         </Gate>
       ) : (
         <PublicShell theme={<ThemeButton />}>
-          {path === '/' ? (
+          {__STATIC__ && (path === '/app' || path.startsWith('/app/')) ? (
+            <RunLocally />
+          ) : path === '/' ? (
             <Home />
           ) : path === '/platforms' ? (
             <Platforms />
           ) : path === '/obs' ? (
             <ObsGuide />
           ) : PUBLIC_PAGES[path] ? (
-            PUBLIC_PAGES[path]![1]()
+            (() => {
+              const Page = PUBLIC_PAGES[path]![1] as () => ReactNode;
+              return <Page />;
+            })()
           ) : (
             <NotFound />
           )}

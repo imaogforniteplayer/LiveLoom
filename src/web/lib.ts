@@ -72,19 +72,25 @@ export interface Snapshot extends LiveData {
 }
 
 // ---- router ----------------------------------------------------------------------
+// The static website lives at an unknown sub-folder, so it keeps its route after the # sign.
+const currentPath = () => (__STATIC__ ? location.hash.replace(/^#/, '') || '/' : location.pathname);
+export const hrefFor = (to: string) => (__STATIC__ ? `#${to}` : to);
+/** Where a bundled file lives. The website is served from any folder, so it uses relative paths. */
+export const assetUrl = (name: string) => (__STATIC__ ? name : `/${name}`);
 export function navigate(to: string) {
-  history.pushState(null, '', to);
-  dispatchEvent(new PopStateEvent('popstate'));
+  if (__STATIC__) location.hash = to;
+  else {
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }
   scrollTo(0, 0);
 }
 export const usePath = () =>
-  useSyncExternalStore(
-    (l) => {
-      addEventListener('popstate', l);
-      return () => removeEventListener('popstate', l);
-    },
-    () => location.pathname,
-  );
+  useSyncExternalStore((l) => {
+    const event = __STATIC__ ? 'hashchange' : 'popstate';
+    addEventListener(event, l);
+    return () => removeEventListener(event, l);
+  }, currentPath);
 
 // ---- messages --------------------------------------------------------------------
 function createValue<T>(initial: T) {

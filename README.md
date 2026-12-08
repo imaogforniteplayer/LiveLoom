@@ -7,6 +7,15 @@ setup. It can also connect to **Twitch** and **OBS Studio** and post to **Discor
 but those four connections have only been tested against simulated servers, not real ones (see
 [What has and has not been tested](#what-has-and-has-not-been-tested)).
 
+## The website
+
+The website (home, features, platforms, pricing, help and a **try-it-in-your-browser demo**) is a static
+build in `docs/`, made for GitHub Pages. It cannot run the Studio, because the Studio needs the local
+server. The demo runs the real event engine inside the page, labelled as demo, and saves nothing.
+After changing the interface, run `npm run build:site` and commit `docs/`. In GitHub, set Pages to
+deploy from the `main` branch, folder `/docs` (a root `index.html` also forwards to `docs/`).
+`npm run test:site` checks the built site in a browser.
+
 ## Run it
 
 Needs Node.js 22 or newer.

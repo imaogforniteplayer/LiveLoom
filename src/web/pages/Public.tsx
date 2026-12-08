@@ -60,8 +60,13 @@ export function PublicShell({ children, theme }: { children: ReactNode; theme: R
             Help
           </Link>
           {theme}
-          <Link to="/app" className="btn btn-primary">
-            Open the app
+          {__STATIC__ && (
+            <Link to="/app" className="nav-link">
+              Run it
+            </Link>
+          )}
+          <Link to={__STATIC__ ? '/try' : '/app'} className="btn btn-primary">
+            {__STATIC__ ? 'Try the demo' : 'Open the app'}
           </Link>
         </nav>
       </header>
@@ -257,8 +262,9 @@ export function Home() {
           platform.
         </p>
         <div className="row mt-7">
-          <Link to="/app/studio" className="btn btn-primary">
-            Try Studio with demo events <LuArrowRight aria-hidden="true" />
+          <Link to={__STATIC__ ? '/try' : '/app/studio'} className="btn btn-primary">
+            {__STATIC__ ? 'Try it in your browser' : 'Try Studio with demo events'}{' '}
+            <LuArrowRight aria-hidden="true" />
           </Link>
           <Link to="/platforms" className="btn">
             Check platform support
@@ -275,7 +281,7 @@ export function Home() {
           </p>
           <p className="mt-4">
             <Link to="/app/overlays" className="btn">
-              Build an overlay
+              {__STATIC__ ? 'Run it on your computer' : 'Build an overlay'}
             </Link>
           </p>
         </div>
@@ -293,7 +299,7 @@ export function Home() {
           </p>
           <p className="mt-4">
             <Link to="/app/games" className="btn">
-              Open games
+              {__STATIC__ ? 'Run it on your computer' : 'Open games'}
             </Link>
           </p>
         </div>

@@ -9,6 +9,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:site": "node scripts/build.mjs --site",
+    "test:site": "node tests/e2e/site.mjs",
     "start": "node --import tsx src/server/index.ts",
     "dev": "node scripts/build.mjs && node --watch --import tsx src/server/index.ts",
     "typecheck": "tsc -p tsconfig.json",

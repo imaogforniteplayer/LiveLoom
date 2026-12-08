@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { navigate } from './lib.ts';
+import { assetUrl, hrefFor, navigate } from './lib.ts';
 
 export function Link({
   to,
@@ -13,7 +13,7 @@ export function Link({
 }) {
   return (
     <a
-      href={to}
+      href={hrefFor(to)}
       {...rest}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -27,7 +27,7 @@ export function Link({
 }
 export const Brand = () => (
   <Link to="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight no-underline">
-    <img src="/logo.svg" alt="" width="32" height="32" />
+    <img src={assetUrl('logo.svg')} alt="" width="32" height="32" />
     LiveLoom
   </Link>
 );
