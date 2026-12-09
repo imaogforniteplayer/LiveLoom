@@ -296,6 +296,10 @@ await step('settings: backup downloads without secrets, and erasing really clear
   const text = await (await import('node:fs/promises')).readFile(await download.path(), 'utf8');
   assert.equal(JSON.parse(text).app, 'LIVELOOM');
   assert.ok(!/webhooks|password/i.test(text));
+  // Restore: the downloaded backup goes back in and is accepted.
+  page.once('dialog', (d) => d.accept());
+  await page.locator('input[type=file]').setInputFiles(await download.path());
+  await page.getByText(/Restored \d+ overlays/).waitFor({ timeout: 5000 });
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Erase data in this browser' }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();

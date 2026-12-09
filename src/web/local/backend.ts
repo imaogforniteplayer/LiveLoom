@@ -5,7 +5,7 @@
  * account: clearing this site's data in your browser erases it, so use Settings > Export to back up.
  */
 import { z, ZodError } from 'zod';
-import { Runtime, defaultSaved, type Effect, type Saved } from '../../core/runtime.ts';
+import { Runtime, defaultSaved, gameActionSchema, type Effect, type Saved } from '../../core/runtime.ts';
 import { demoEvent } from '../../core/events/simulator.ts';
 import { eventTypeSchema, platformSchema, universalEventSchema } from '../../core/events/schema.ts';
 import { overlaySchema, type StoredOverlay } from '../../core/overlays/schema.ts';
@@ -633,6 +633,33 @@ export class LocalBackend {
       this.setSimulator(false);
       rt.resetSession();
       this.emit({ kind: 'cleared' });
+    } else if (path === '/api/restore') {
+      // Check every part first so a bad file changes nothing.
+      const b = z
+        .object({
+          app: z.literal('LIVELOOM'),
+          rules: ruleListSchema,
+          commands: z.unknown(),
+          wheel: z.unknown(),
+          rewards: z.unknown(),
+          moderation: z.unknown(),
+          gear: gearListSchema,
+          overlays: z.array(overlaySchema).max(MAX_OVERLAYS),
+        })
+        .parse((input as { backup?: unknown }).backup);
+      const actions = [
+        { type: 'wheel.set', wheel: b.wheel },
+        { type: 'rewards.set', rewards: b.rewards },
+        { type: 'moderation.set', moderation: b.moderation },
+      ];
+      for (const a of actions) gameActionSchema.parse(a);
+      rt.setRules(b.rules);
+      rt.setCommands(b.commands);
+      for (const a of actions) rt.game(a);
+      this.set({ gear: b.gear });
+      this.overlays = b.overlays.map((o) => ({ ...o, token: 'local' }));
+      this.overlaysSent = null;
+      result = { ok: true, overlays: this.overlays.length, rules: b.rules.length };
     } else if (path === '/api/overlays/import') {
       const raw = z.object({ overlay: z.record(z.unknown()) }).parse(input).overlay;
       result = this.addOverlay(overlaySchema.parse({ ...raw, id: uid(), updatedAt: Date.now() }));

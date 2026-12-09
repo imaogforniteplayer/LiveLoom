@@ -345,3 +345,25 @@ test('browser engine: corrupt saved data is kept aside and defaults load', async
   assert.ok([...Array(storage.length).keys()].some((i) => storage.key(i)?.includes('unreadable')));
   a.close();
 });
+
+test('browser engine: a backup restores designs and rules, and a bad file changes nothing', async () => {
+  const a = make();
+  const o = await a.request('POST', '/api/overlays', { template: 'chatting' });
+  const rules = a.snapshot().rules;
+  await a.request('POST', '/api/rules', { rules: rules.slice(0, 1) });
+  const backup = JSON.parse(a.download('export').text);
+  assert.equal(backup.overlays.length, 2);
+  const b = make();
+  assert.equal(b.snapshot().overlays.length, 1);
+  const bad = await b.request('POST', '/api/restore', { backup: { ...backup, rules: [{ nope: 1 }] } });
+  assert.equal(bad.status, 400);
+  assert.equal(b.snapshot().overlays.length, 1, 'a bad file must change nothing');
+  assert.equal((await b.request('POST', '/api/restore', { backup: { app: 'other' } })).status, 400);
+  const ok = await b.request('POST', '/api/restore', { backup });
+  assert.equal(ok.status, 200);
+  assert.equal(b.snapshot().overlays.length, 2);
+  assert.ok(b.snapshot().overlays.some((x) => x.id === o.data.id));
+  assert.equal(b.snapshot().rules.length, 1);
+  a.close();
+  b.close();
+});

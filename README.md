@@ -16,7 +16,7 @@ tested against simulated servers, not real ones (see
 
 The whole product is a static build in `docs/`, made for GitHub Pages. The Studio's engine runs inside
 the page and keeps everything in **that browser's storage** (so another browser or device starts fresh,
-and clearing site data erases it; Settings has a backup download and an erase button).
+and clearing site data erases it; Settings has a backup download, a restore and an erase button; a backup holds designs, rules, commands, the wheel, rewards, chat safety and gear, not points, history or uploaded pictures).
 
 **Overlay links.** In Overlays, select **Overlay link** on a design, choose where it gets its events and
 copy the link. The design is stored inside the link (after the `#`, which is never sent to any website),

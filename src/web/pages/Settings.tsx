@@ -197,15 +197,44 @@ export function Settings({ state }: { state: Snapshot }) {
         <Panel title="Backup">
           <p className="text-sm text-muted">
             Downloads your rules, commands, wheel, rewards, gear and overlay designs. It leaves out every
-            secret: sign-in tokens, passwords, destination addresses and overlay browser source addresses.
-            Restoring from a backup is not built yet; to move a design, use Export in its editor and Import on
-            the Overlays page.
+            secret: sign-in tokens, passwords, destination addresses and overlay browser source addresses. A
+            backup holds designs, rules, commands, the wheel, rewards, chat safety and gear. It does not hold
+            points, history or uploaded pictures.
           </p>
           {__STATIC__ ? (
             <div className="row mt-3">
               <button className="btn" onClick={() => saveFile('export')}>
                 Download backup
               </button>
+              <label className="btn cursor-pointer">
+                Restore from backup
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  onChange={async (e: { currentTarget: HTMLInputElement }) => {
+                    const file = e.currentTarget.files?.[0];
+                    e.currentTarget.value = '';
+                    if (!file) return;
+                    if (file.size > 5_000_000)
+                      return say('That file is too large to be a LiveLoom backup.', true);
+                    let backup: unknown;
+                    try {
+                      backup = JSON.parse(await file.text());
+                    } catch {
+                      return say('That file is not a LiveLoom backup.', true);
+                    }
+                    if (
+                      !confirm(
+                        'Replace your designs, rules, commands, wheel, rewards, chat safety and gear with this backup? Points, history and uploads are not part of a backup and stay as they are.',
+                      )
+                    )
+                      return;
+                    const r = await post<{ overlays: number; rules: number }>('/api/restore', { backup });
+                    if (r) say(`Restored ${r.overlays} overlays and ${r.rules} rules`);
+                  }}
+                />
+              </label>
               <button
                 className="btn"
                 onClick={() => {

@@ -253,7 +253,7 @@ const FAQ = [
   [
     'Do I need an account?',
     __STATIC__
-      ? 'No. LiveLoom runs in your browser and keeps your settings in that browser, so another browser or device starts fresh. Export a design from its editor to keep a copy as a file.'
+      ? 'No. LiveLoom runs in your browser and keeps your settings in that browser, so another browser or device starts fresh. Download a backup from Settings to keep a copy as a file.'
       : 'No. The app runs on your own computer and stores its settings there.',
   ],
   [

@@ -213,9 +213,9 @@ export const Help = () => (
       <Card title="My designs are gone">
         <p>
           LiveLoom keeps everything in this browser. Clearing the site's data, using a private window or
-          another browser or device starts you fresh. To keep a design safe, use Export in its editor and save
-          the file; Import on the Overlays page brings it back. The backup in Settings is a copy to read or
-          keep, and restoring from it is not built yet.
+          another browser or device starts you fresh. Download a backup in Settings now and then. Restore from
+          backup brings back designs, rules, commands, the wheel, rewards, chat safety and gear (not points,
+          history or uploads).
         </p>
       </Card>
     ) : (
