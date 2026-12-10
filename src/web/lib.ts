@@ -33,7 +33,8 @@ export interface Snapshot extends LiveData {
   commands: Command[];
   replies: Reply[];
   overlays: StoredOverlay[];
-  account:
+  /** Only the browser Studio has accounts; the self-hosted server does not send this. */
+  account?:
     | { mode: 'local' }
     | {
         mode: 'cloud';
@@ -85,7 +86,8 @@ export interface Snapshot extends LiveData {
     destinations: { id: string; kind: 'discord' | 'webhook'; name: string; host: string }[];
     obs: ObsStatus & { config: { host: string; port: number; auto: boolean; hasPassword: boolean } | null };
     twitch: TwitchStatus & { clientId: string };
-    tiktok: HelperStatus;
+    /** Only the browser Studio has the TikTok helper. */
+    tiktok?: HelperStatus;
     activity: { at: number; kind: string; target: string; ok: boolean; error?: string }[];
   };
 }

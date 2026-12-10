@@ -56,6 +56,7 @@ export const APP_ROUTES = [
   '/app/library',
   '/app/gear',
   '/app/integrations',
+  '/app/account',
   '/app/settings',
   '/features',
   '/pricing',

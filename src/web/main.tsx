@@ -135,7 +135,7 @@ function AppShell({ path }: { path: string }) {
           </button>
         </div>
         <nav aria-label="App" className={`grid gap-1 px-3 pb-3 ${open ? '' : 'max-md:hidden'}`}>
-          {NAV.map(([to, label, Icon]) => (
+          {NAV.filter(([to]) => to !== '/app/account' || state?.account).map(([to, label, Icon]) => (
             <Link
               key={to}
               to={to}

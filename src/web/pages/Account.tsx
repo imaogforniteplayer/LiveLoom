@@ -166,7 +166,7 @@ export function SignIn() {
 export function Account({ state }: { state: Snapshot }) {
   const cloud = sharedCloud();
   const a = state.account;
-  if (!cloud || a.mode !== 'cloud')
+  if (!cloud || a?.mode !== 'cloud')
     return (
       <>
         <PageHead title="Account" intro="Accounts are not set up on this site." />

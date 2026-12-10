@@ -144,7 +144,7 @@ const HELPER_TEXT: Record<string, string> = {
 };
 
 function TikTokHelper({ state }: { state: Snapshot }) {
-  const t = state.integrations.tiktok;
+  const t = state.integrations.tiktok ?? { link: 'idle' as const, state: 'idle' as const, username: '' };
   const [username, setUsername] = useState(t.username);
   const on = t.state !== 'idle';
   return (

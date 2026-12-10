@@ -20,7 +20,9 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
   const [channel, setChannel] = useState(() =>
     recall('liveloom.channel', state.integrations.twitch.login ?? ''),
   );
-  const [tiktok, setTikTok] = useState(() => recall('liveloom.tiktok', state.integrations.tiktok.username));
+  const [tiktok, setTikTok] = useState(() =>
+    recall('liveloom.tiktok', state.integrations.tiktok?.username ?? ''),
+  );
   const [made, setMade] = useState<{ url: string; length: number } | null>(null);
   const create = async () => {
     remember('liveloom.linkMode', mode);
@@ -108,7 +110,7 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
               {o.width}×{o.height}. It has not been tried inside every app.
             </li>
             <li>
-              {state.account.mode === 'cloud'
+              {state.account?.mode === 'cloud'
                 ? 'The design stays in your account and the link only points to it. Changes you save show up in the link within about 15 seconds, so you never need to replace the link.'
                 : `The design is stored inside the link. ${mode === 'studio' ? 'Edits show up live.' : 'After you edit the design, create the link again.'}`}
             </li>

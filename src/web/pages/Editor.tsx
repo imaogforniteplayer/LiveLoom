@@ -1019,7 +1019,7 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
 function CssBox({ doc, state, apply }: { doc: Overlay; state: Snapshot; apply: (next: Overlay) => void }) {
   const [text, setText] = useState(doc.css ?? '');
   const check = text ? checkCss(text) : null;
-  const locked = state.account.mode === 'cloud' && !state.account.level.customCss;
+  const locked = state.account?.mode === 'cloud' && !state.account.level.customCss;
   return (
     <div>
       <label className="field">
