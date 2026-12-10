@@ -83,6 +83,8 @@ await step('creating an account opens the app, with a basic plan and the starter
   await page.goto(`${app}#/app/account`);
   await page.getByText('Basic account').waitFor({ timeout: 8000 });
   await page.getByText('1 of 3').first().waitFor();
+  // The starter overlay is saved to the account in the background, so give it a moment on a slow machine.
+  for (let i = 0; i < 50 && fake.overlays.size < 1; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(fake.overlays.size, 1);
   assert.deepEqual(problems, [], JSON.stringify(problems));
   await page.close();
