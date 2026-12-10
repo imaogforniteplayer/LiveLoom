@@ -10,7 +10,9 @@ import {
   LuUndo2,
 } from 'react-icons/lu';
 import {
+  ALIGNS,
   ANIMATIONS,
+  TRANSFORMS,
   ELEMENT_KINDS,
   FONTS,
   overlaySchema,
@@ -20,6 +22,9 @@ import {
   type StoredOverlay,
 } from '../../core/overlays/schema.ts';
 import { createElement, WIDGETS } from '../../core/overlays/templates.ts';
+import { FORMAT_HELP } from '../../core/overlays/format.ts';
+import { checkCss, MAX_CSS } from '../../core/overlays/css.ts';
+import { applyPreset, PRESETS } from '../../core/overlays/presets.ts';
 import { commit, createHistory, redo, undo } from '../../core/overlays/history.ts';
 import { align, resize, snap } from '../../core/overlays/geometry.ts';
 import { effects, post, say, type Snapshot } from '../lib.ts';
@@ -362,6 +367,7 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                 }}
               >
                 <div style={{ position: 'absolute', inset: 0, background: doc.background }} />
+                {doc.css && checkCss(doc.css).ok && <style>{doc.css}</style>}
                 {doc.elements
                   .filter((e) => !e.hidden)
                   .map((e) => (
@@ -369,6 +375,13 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                       key={e.id}
                       data-testid="element"
                       onPointerDown={(ev) => startDrag(ev, e, 'move')}
+                      onDoubleClick={() => {
+                        // Jump to the wording so a double-click edits the text, like clicking into it.
+                        setTimeout(
+                          () => document.querySelector<HTMLInputElement>('.prop-text input')?.focus(),
+                          50,
+                        );
+                      }}
                       style={{
                         ...boxStyle(e),
                         touchAction: 'none',
@@ -482,6 +495,32 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
               />
               {color('Background', doc.background, (background) => apply({ ...doc, background }))}
             </div>
+
+            <div className="mt-3 grid gap-3">
+              <Field label="Look for the whole overlay">
+                <span className="flex flex-wrap gap-1.5">
+                  {PRESETS.map((pr) => (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      className="btn !min-h-8 text-xs"
+                      aria-label={`Apply the ${pr.name} look to every piece`}
+                      onClick={() =>
+                        apply({
+                          ...doc,
+                          elements: doc.elements.map((e) =>
+                            e.kind === 'alert' || e.locked ? e : { ...e, style: applyPreset(e, pr) },
+                          ),
+                        })
+                      }
+                    >
+                      {pr.name}
+                    </button>
+                  ))}
+                </span>
+              </Field>
+              <CssBox doc={doc} state={state} apply={apply} />
+            </div>
           </Panel>
         </div>
         <div className="grid gap-4">
@@ -587,9 +626,14 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'countdown',
                   'subathon',
                   'likeathon',
+                  'giftfeed',
+                  'giftcounter',
+                  'viewers',
+                  'coinjar',
+                  'frame',
                 ].includes(k!) && (
                   <Text
-                    className="col-span-2"
+                    className="prop-text col-span-2"
                     label="Text"
                     value={el.props.text}
                     maxLength={500}
@@ -632,6 +676,62 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     </p>
                   </>
                 )}
+                {FORMAT_HELP[k!] && (
+                  <div className="col-span-2">
+                    <Text
+                      label="Wording"
+                      value={el.props.format ?? ''}
+                      maxLength={200}
+                      placeholder={FORMAT_HELP[k!]!.fallback}
+                      onChange={(format) => props({ format })}
+                    />
+                    <p className="mt-1 text-xs text-muted">
+                      Placeholders: {FORMAT_HELP[k!]!.names.map((n) => `{${n}}`).join(' ')}. Leave empty for
+                      the standard wording.
+                    </p>
+                  </div>
+                )}
+                {k === 'fireworks' && (
+                  <Select
+                    label="Bursts on every new"
+                    value={el.props.metric === 'custom' ? 'gifts' : el.props.metric}
+                    options={['gifts', 'follows', 'likes', 'shares', 'subscriptions', 'comments']}
+                    onChange={(v) => props({ metric: v as OverlayElement['props']['metric'] })}
+                  />
+                )}
+                {(k === 'giftcounter' || k === 'coinjar') && (
+                  <Select
+                    label="Counts"
+                    value={el.props.unit ?? ''}
+                    options={[
+                      ['', 'Number of gifts'],
+                      ...Object.keys(state.stats[el.props.source].valueByUnit).map((u): [string, string] => [
+                        u,
+                        `Gift value in ${u}`,
+                      ]),
+                    ]}
+                    onChange={(unit) => props({ unit })}
+                  />
+                )}
+                {k === 'coinjar' && (
+                  <Num
+                    label="Jar is full at"
+                    value={el.props.target}
+                    min={1}
+                    onChange={(target) => props({ target })}
+                  />
+                )}
+                {k === 'leaderboard' && (
+                  <Select
+                    label="Ranks"
+                    value={el.props.board ?? 'gifters'}
+                    options={[
+                      ['gifters', 'Top gifters'],
+                      ['likers', 'Top likers'],
+                    ]}
+                    onChange={(v) => props({ board: v as 'gifters' | 'likers' })}
+                  />
+                )}
                 {(k === 'counter' || k === 'goal') && (
                   <Select
                     label="Counts"
@@ -660,11 +760,18 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   <Select
                     label="Shows latest"
                     value={el.props.recent}
-                    options={['follow', 'subscription', 'gift']}
+                    options={[
+                      ['follow', 'follower'],
+                      ['subscription', 'subscriber'],
+                      ['gift', 'gifter'],
+                      ['share', 'sharer'],
+                      ['like', 'liker'],
+                      ['comment', 'chatter'],
+                    ]}
                     onChange={(v) => props({ recent: v as OverlayElement['props']['recent'] })}
                   />
                 )}
-                {(k === 'chat' || k === 'leaderboard') && (
+                {(k === 'chat' || k === 'leaderboard' || k === 'giftfeed') && (
                   <Num
                     label="Rows"
                     value={el.props.limit}
@@ -682,7 +789,19 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     onChange={(seconds) => props({ seconds })}
                   />
                 )}
-                {['counter', 'goal', 'recent', 'leaderboard', 'chat', 'ticker'].includes(k!) && (
+                {[
+                  'counter',
+                  'goal',
+                  'recent',
+                  'leaderboard',
+                  'chat',
+                  'ticker',
+                  'giftfeed',
+                  'giftcounter',
+                  'viewers',
+                  'coinjar',
+                  'fireworks',
+                ].includes(k!) && (
                   <Select
                     label="Data"
                     value={el.props.source}
@@ -706,8 +825,96 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   max={400}
                   onChange={(fontSize) => style({ fontSize })}
                 />
+                <Select
+                  label="Weight"
+                  value={String(el.style.fontWeight ?? '')}
+                  options={[
+                    ['', 'Standard'],
+                    ['300', 'Light'],
+                    ['500', 'Medium'],
+                    ['700', 'Bold'],
+                    ['800', 'Extra bold'],
+                    ['900', 'Black'],
+                  ]}
+                  onChange={(v) => style({ fontWeight: v ? Number(v) : undefined })}
+                />
+                <Num
+                  label="Letter spacing"
+                  value={el.style.letterSpacing ?? 0}
+                  min={-5}
+                  max={40}
+                  onChange={(letterSpacing) => style({ letterSpacing: letterSpacing || undefined })}
+                />
+                <Select
+                  label="Align"
+                  value={el.style.textAlign ?? ''}
+                  options={[['', 'Standard'], ...ALIGNS.map((a): [string, string] => [a, a])]}
+                  onChange={(v) =>
+                    style({ textAlign: (v || undefined) as OverlayElement['style']['textAlign'] })
+                  }
+                />
+                <Select
+                  label="Letters"
+                  value={el.style.textTransform ?? ''}
+                  options={[
+                    ['', 'As typed'],
+                    ...TRANSFORMS.filter((t) => t !== 'none').map((t): [string, string] => [t, t]),
+                  ]}
+                  onChange={(v) =>
+                    style({ textTransform: (v || undefined) as OverlayElement['style']['textTransform'] })
+                  }
+                />
                 {color('Text colour', el.style.color, (v) => style({ color: v }))}
+                {color('Text glow', el.style.textGlow ?? 'transparent', (textGlow) =>
+                  style({
+                    textGlow: textGlow === 'transparent' ? undefined : textGlow,
+                    textGlowBlur: el.style.textGlowBlur || 12,
+                  }),
+                )}
+                {el.style.textGlow && (
+                  <Num
+                    label="Text glow size"
+                    value={el.style.textGlowBlur ?? 12}
+                    min={0}
+                    max={60}
+                    onChange={(textGlowBlur) => style({ textGlowBlur })}
+                  />
+                )}
                 {color('Fill', el.style.background, (background) => style({ background }))}
+                <div className="col-span-2">
+                  <Check
+                    label="Gradient fill"
+                    checked={!!el.style.gradient}
+                    onChange={(on) =>
+                      style({
+                        gradient: on
+                          ? {
+                              from: el.style.accent ?? '#8b5cf6',
+                              to: el.style.accent2 ?? '#22d3ee',
+                              angle: 135,
+                            }
+                          : undefined,
+                      })
+                    }
+                  />
+                </div>
+                {el.style.gradient && (
+                  <>
+                    {color('Gradient from', el.style.gradient.from, (from) =>
+                      style({ gradient: { ...el.style.gradient!, from } }),
+                    )}
+                    {color('Gradient to', el.style.gradient.to, (to) =>
+                      style({ gradient: { ...el.style.gradient!, to } }),
+                    )}
+                    <Num
+                      label="Gradient angle"
+                      value={el.style.gradient.angle}
+                      min={0}
+                      max={360}
+                      onChange={(angle) => style({ gradient: { ...el.style.gradient!, angle } })}
+                    />
+                  </>
+                )}
                 {color('Border colour', el.style.borderColor, (borderColor) => style({ borderColor }))}
                 <Num
                   label="Border width"
@@ -723,12 +930,51 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   max={1000}
                   onChange={(radius) => style({ radius })}
                 />
+                {color('Glow', el.style.glow ?? 'transparent', (glow) =>
+                  style({
+                    glow: glow === 'transparent' ? undefined : glow,
+                    glowBlur: el.style.glowBlur || 24,
+                  }),
+                )}
+                {el.style.glow && (
+                  <Num
+                    label="Glow size"
+                    value={el.style.glowBlur ?? 24}
+                    min={0}
+                    max={100}
+                    onChange={(glowBlur) => style({ glowBlur })}
+                  />
+                )}
+                <Num
+                  label="Frosted blur"
+                  value={el.style.backdropBlur ?? 0}
+                  min={0}
+                  max={40}
+                  onChange={(v) => style({ backdropBlur: v || undefined })}
+                />
+                {color('Accent', el.style.accent ?? '#8b5cf6', (accent) => style({ accent }))}
+                {color('Accent 2', el.style.accent2 ?? '#22d3ee', (accent2) => style({ accent2 }))}
                 <Select
                   label="Entrance"
                   value={el.style.animation}
                   options={ANIMATIONS}
                   onChange={(v) => style({ animation: v as OverlayElement['style']['animation'] })}
                 />
+                <Field label="Look" className="col-span-2">
+                  <span className="flex flex-wrap gap-1.5">
+                    {PRESETS.map((pr) => (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className="btn !min-h-8 text-xs"
+                        aria-label={`Apply the ${pr.name} look to this piece`}
+                        onClick={() => update(el.id, { style: applyPreset(el, pr) })}
+                      >
+                        {pr.name}
+                      </button>
+                    ))}
+                  </span>
+                </Field>
               </div>
               <div className="row mt-3">
                 <button
@@ -766,5 +1012,47 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
         </div>
       </div>
     </>
+  );
+}
+
+/** Custom CSS for this overlay. Checked here, again in the database for accounts, and again before drawing. */
+function CssBox({ doc, state, apply }: { doc: Overlay; state: Snapshot; apply: (next: Overlay) => void }) {
+  const [text, setText] = useState(doc.css ?? '');
+  const check = text ? checkCss(text) : null;
+  const locked = state.account.mode === 'cloud' && !state.account.level.customCss;
+  return (
+    <div>
+      <label className="field">
+        Custom CSS
+        <textarea
+          className="input font-mono text-xs"
+          rows={5}
+          maxLength={MAX_CSS}
+          spellCheck={false}
+          disabled={locked}
+          value={text}
+          placeholder={'.lo-goal { box-shadow: 0 0 30px #8b5cf6; }\n.lo-chat p { font-style: italic; }'}
+          onChange={(e) => {
+            setText(e.target.value);
+            const c = e.target.value ? checkCss(e.target.value) : { ok: true as const, css: '' };
+            if (c.ok) apply({ ...doc, css: c.css || undefined });
+          }}
+        />
+      </label>
+      {locked ? (
+        <p className="mt-1 text-xs text-muted">
+          Custom CSS needs an account connected to Twitch, YouTube or TikTok.{' '}
+          <Link to="/app/account">Connect one</Link>
+        </p>
+      ) : check && !check.ok ? (
+        <p role="alert" className="mt-1 text-xs text-danger">
+          Not applied: {check.reason}
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-muted">
+          Aim at pieces with classes such as .lo-goal, .lo-chat, .lo-giftfeed or .lo-el for all of them.
+        </p>
+      )}
+    </div>
   );
 }

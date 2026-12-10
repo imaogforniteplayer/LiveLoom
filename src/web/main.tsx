@@ -15,6 +15,7 @@ import {
   LuMoon,
   LuRadio,
   LuSun,
+  LuUser,
   LuWrench,
   LuZap,
 } from 'react-icons/lu';
@@ -34,6 +35,8 @@ import { Library } from './pages/Library.tsx';
 import { Gear } from './pages/Gear.tsx';
 import { Integrations } from './pages/Integrations.tsx';
 import { Login, Settings } from './pages/Settings.tsx';
+import { Account, SignIn, setSignInNote, useSession } from './pages/Account.tsx';
+import { sharedCloud } from './cloud/client.ts';
 import { About, Contact, Features, Help, Pricing } from './pages/Info.tsx';
 
 const NAV = [
@@ -48,6 +51,7 @@ const NAV = [
   ['/app/gear', 'Gear', LuShirt],
   ['/app/analytics', 'Analytics', LuChartColumn],
   ['/app/integrations', 'Integrations', LuPlug],
+  ['/app/account', 'Account', LuUser],
   ['/app/settings', 'Settings', LuSettings],
 ] as const;
 
@@ -108,6 +112,8 @@ function AppShell({ path }: { path: string }) {
         return <Gear state={state} />;
       case '/app/integrations':
         return <Integrations state={state} />;
+      case '/app/account':
+        return <Account state={state} />;
       case '/app/settings':
         return <Settings state={state} />;
       default:
@@ -172,14 +178,21 @@ const NotFound = () => (
   </div>
 );
 
-/** When the optional lock is on, the app shows a sign-in screen until this browser has a session. */
+/** Accounts (website) or the optional lock (desktop app): the app shows a sign-in screen until there is a session. */
 function Gate({ children }: { children: ReactNode }) {
   const status = auth.use();
+  const session = useSession();
+  const cloud = sharedCloud();
   useEffect(() => {
+    // The optional password lock only exists in the desktop app. With accounts there is nothing to ask the
+    // engine yet, and starting it before sign-in would create it without the account.
+    if (cloud) return;
     void get<{ locked: boolean; authed: boolean }>('/api/auth/status').then((r) =>
       auth.set(r && r.locked && !r.authed ? 'login' : 'ok'),
     );
-  }, []);
+  }, [cloud]);
+  // With accounts set up, nothing in the app opens without one.
+  if (cloud) return session ? <>{children}</> : <SignIn />;
   if (status === 'checking') return <p className="p-6 text-muted">Loading…</p>;
   return status === 'login' ? <Login /> : <>{children}</>;
 }
@@ -229,4 +242,12 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+// A platform sign-in comes back to this page with a code in the address. Finish it before drawing anything.
+void (async () => {
+  const cloud = sharedCloud();
+  if (cloud) {
+    const r = await cloud.completeFromUrl();
+    if (r !== 'none' && r !== 'signed-in') setSignInNote(r);
+  }
+  createRoot(document.getElementById('root')!).render(<App />);
+})();

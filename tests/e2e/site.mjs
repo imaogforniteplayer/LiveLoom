@@ -6,6 +6,8 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { fakeChat, fakeObs } from '../unit/fakes.ts';
+import { EventEmitter } from 'node:events';
+import { startHelper } from '../../helper/src/server.mjs';
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
@@ -33,11 +35,19 @@ const step = async (name, fn) => {
     console.log(`ok   ${name}`);
   } catch (e) {
     failed++;
-    console.log(`FAIL ${name}\n     ${e.message.split('\n')[0]}`);
+    console.log(
+      `FAIL ${name}\n     ${e.message.split('\n')[0]}\n${(e.stack || '')
+        .split('\n')
+        .filter((l) => l.includes('site.mjs'))
+        .slice(0, 2)
+        .join('\n')}`,
+    );
   }
 };
 const open = async (viewport = { width: 1280, height: 900 }) => {
   const ctx = await browser.newContext({ viewport });
+  // This file checks the no-account website, so the site's account settings are switched off here.
+  await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
   const page = await ctx.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
@@ -320,6 +330,145 @@ await step('library pictures show, and the overlay editor loads', async () => {
   await page.getByRole('link', { name: 'Edit' }).first().click();
   await page.getByRole('button', { name: 'Overlay link' }).waitFor({ timeout: 5000 });
   assert.deepEqual(problems, [], JSON.stringify(problems));
+  await ctx.close();
+});
+
+await step(
+  'the editor changes wording, looks, gradients and custom CSS, and the overlay link shows them',
+  async () => {
+    const { page, problems, ctx } = await open({ width: 1600, height: 1000 });
+    await page.goto(`${base}/docs/#/app/overlays`);
+    await page.getByRole('button', { name: /Camera frame and counters/ }).click();
+    await page.getByRole('button', { name: 'Overlay link' }).first().waitFor({ timeout: 8000 });
+    // Pick the like goal and give it its own wording and a look.
+    await page.locator('.layer').getByRole('button', { name: 'Goal bar' }).first().click();
+    await page.getByLabel('Wording').fill('{percent} of the way, {left} to go');
+    await page.getByRole('button', { name: 'Apply the Neon night look to this piece' }).click();
+    await page.getByLabel('Gradient fill').check();
+    await page.getByLabel('Gradient angle').fill('45');
+    const goal = page.getByTestId('element').filter({ hasText: 'of the way' }).first();
+    await goal.waitFor({ timeout: 5000 });
+    const shadow = await goal.locator('.lo-goal').evaluate((n) => getComputedStyle(n).boxShadow);
+    assert.notEqual(shadow, 'none', 'glow from the look is drawn');
+    const bg = await goal.locator('.lo-goal').evaluate((n) => getComputedStyle(n).backgroundImage);
+    assert.match(bg, /linear-gradient/, 'gradient fill is drawn');
+    // Custom CSS: a good rule applies, a bad one is refused with a reason.
+    await page.getByLabel('Custom CSS').fill('.lo-goal { letter-spacing: 7px; }');
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.lo-goal')).letterSpacing === '7px',
+    );
+    await page.getByLabel('Custom CSS').fill('@import url("https://evil.test/x.css");');
+    await page.getByText(/Not applied: Custom CSS cannot import/).waitFor();
+    await page.getByLabel('Custom CSS').fill('.lo-goal { letter-spacing: 7px; }');
+    await page.getByText('Saved', { exact: true }).waitFor({ timeout: 5000 });
+    // The saved design reaches an overlay link.
+    await page.getByRole('button', { name: 'Overlay link' }).first().click();
+    await page.getByLabel('Where the link gets its events').selectOption('demo');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const url = await page.getByLabel('Your overlay link').inputValue();
+    const { page: ov, ctx: c2 } = await open({ width: 1920, height: 1080 });
+    await ov.goto(url);
+    await ov
+      .getByText(/of the way/)
+      .first()
+      .waitFor({ timeout: 10000 });
+    assert.equal(
+      await ov.evaluate(() => getComputedStyle(document.querySelector('.lo-goal')).letterSpacing),
+      '7px',
+    );
+    await page.close();
+    assert.deepEqual(problems, [], JSON.stringify(problems));
+    await c2.close();
+    await ctx.close();
+  },
+);
+
+await step(
+  'TikTok through LiveLoom Helper: the Studio waits for the LIVE, then an overlay link shows its gifts',
+  async () => {
+    const conn = Object.assign(new EventEmitter(), {
+      offline: true,
+      async connect() {
+        if (this.offline) throw new Error('User is offline (not live)');
+      },
+      disconnect() {},
+    });
+    const helper = startHelper({
+      port: 0,
+      origins: [/^http:\/\/127\.0\.0\.1:\d+$/],
+      makeConnection: async () => conn,
+      pollMs: 200,
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const hurl = `ws://127.0.0.1:${helper.port()}`;
+    try {
+      const { page, problems, ctx } = await open({ width: 1400, height: 1000 });
+      await page.goto(`${base}/docs/?helper=${encodeURIComponent(hurl)}#/app/integrations`);
+      await page.getByLabel('TikTok user name').fill('@Streamer_One');
+      await page.getByRole('button', { name: 'Watch for my LIVE' }).click();
+      await page.getByText(/Waiting for the LIVE to start/).waitFor({ timeout: 5000 });
+      assert.match(
+        await page.locator('p', { hasText: 'Unofficial and not yet tested' }).first().innerText(),
+        /simulated stream/,
+      );
+      conn.offline = false;
+      await page.getByText(/Live: reading the stream: @streamer_one/).waitFor({ timeout: 5000 });
+      conn.emit('gift', {
+        giftName: 'Rose',
+        repeatCount: 3,
+        diamondCount: 5,
+        giftType: 1,
+        repeatEnd: true,
+        user: { uniqueId: 'fan_two', nickname: 'Fan Two' },
+      });
+      await page.goto(`${base}/docs/?helper=${encodeURIComponent(hurl)}#/app`);
+      // The gift arrives as a live TikTok event, labelled as such.
+      await page
+        .getByText(/Fan Two/)
+        .first()
+        .waitFor({ timeout: 5000 });
+
+      // An overlay link for the TikTok user reads the helper by itself.
+      await page.goto(`${base}/docs/?helper=${encodeURIComponent(hurl)}#/app/overlays`);
+      await page.getByRole('button', { name: /Gifts and fireworks/ }).click();
+      await page.getByRole('button', { name: 'Overlay link' }).first().click();
+      await page.getByLabel('Where the link gets its events').selectOption('helper');
+      await page.getByLabel('TikTok user name').fill('streamer_one');
+      await page.getByRole('button', { name: 'Create link' }).click();
+      const url = await page.getByLabel('Your overlay link').inputValue();
+      const { page: ov, problems: p2, ctx: c2 } = await open({ width: 1920, height: 1080 });
+      await ov.goto(url.replace('overlay.html#', `overlay.html?helper=${encodeURIComponent(hurl)}#`));
+      await ov.getByText('Gifts', { exact: true }).first().waitFor({ timeout: 8000 });
+      await new Promise((r) => setTimeout(r, 800));
+      conn.emit('gift', {
+        giftName: 'Galaxy',
+        repeatCount: 1,
+        diamondCount: 1000,
+        giftType: 2,
+        user: { uniqueId: 'big_fan', nickname: 'Big Fan' },
+      });
+      await ov.getByText('Big Fan sent Galaxy x1').waitFor({ timeout: 8000 });
+      assert.equal(
+        await ov.getByText('Demo', { exact: true }).count(),
+        0,
+        'a TikTok link shows live numbers, not demo labels',
+      );
+      assert.deepEqual([...problems, ...p2], [], JSON.stringify([...problems, ...p2]));
+      await c2.close();
+      await ctx.close();
+    } finally {
+      await helper.close();
+    }
+  },
+);
+
+await step('without LiveLoom Helper the page says so plainly and keeps trying', async () => {
+  const { page, ctx } = await open();
+  await page.goto(`${base}/docs/?helper=${encodeURIComponent('ws://127.0.0.1:9')}#/app/integrations`);
+  await page.getByLabel('TikTok user name').fill('someone');
+  await page.getByRole('button', { name: 'Watch for my LIVE' }).click();
+  await page.getByText(/LiveLoom Helper is not running on this computer/).waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: 'Stop' }).first().click();
   await ctx.close();
 });
 

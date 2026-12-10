@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Overlay } from '../../core/overlays/schema.ts';
-import { decodeLink, type OverlayLink } from '../../core/overlays/link.ts';
+import { decodeLink, linkSchema, LINK_MODES, type OverlayLink } from '../../core/overlays/link.ts';
+import { overlaySchema } from '../../core/overlays/schema.ts';
+import { sharedCloud } from '../cloud/client.ts';
 import { Runtime, defaultSaved, type Effect } from '../../core/runtime.ts';
 import { demoEvent } from '../../core/events/simulator.ts';
 import { TwitchWatcher } from '../local/twitchWatch.ts';
+import { HelperClient } from '../local/helper.ts';
 import { BRIDGE } from '../local/backend.ts';
 import { playSound, type LiveData } from '../lib.ts';
 import { OverlayStage, type AlertEffect } from './Renderer.tsx';
@@ -23,6 +26,23 @@ const liveOf = (r: Runtime): LiveData => ({
   lastSpin: r.lastSpin,
   now: Date.now(),
 });
+const DEMO_ROTATION = [
+  'viewer_count',
+  'gift',
+  'like',
+  'comment',
+  'follow',
+  'gift',
+  'share',
+  'like',
+  'comment',
+  'subscription',
+  'gift',
+] as const;
+const demoStep = (n: number) => {
+  const type = DEMO_ROTATION[n % DEMO_ROTATION.length]!;
+  return type === 'viewer_count' ? { type, count: 120 + (n % 40) * 3 } : { type };
+};
 const inObs = () => 'obsstudio' in window;
 
 /** Keeps points, timers and giveaways between sessions in this browser (or this OBS profile). */
@@ -37,12 +57,77 @@ function loadSaved(l: OverlayLink) {
   return { ...defaultSaved(), ...stored, ...(l.saved ?? {}) };
 }
 
-function Source({ link }: { link: OverlayLink }) {
-  const [doc, setDoc] = useState<Overlay>(link.o);
+/** Reads one design from the account by its link (id and key). Null when the link is wrong or the service is down. */
+async function fetchCloud(
+  id: string,
+  key: string,
+  mode: OverlayLink['mode'],
+  channel: string,
+): Promise<OverlayLink | null> {
+  const cloud = sharedCloud();
+  if (!cloud || !/^[\w-]{1,60}$/.test(id)) return null;
+  try {
+    const row = await cloud.rpcPublic<{ document: Record<string, unknown>; bundle: unknown } | null>(
+      'get_overlay',
+      {
+        p_id: id,
+        p_key: key,
+      },
+    );
+    if (!row) return null;
+    const bundle = (row.bundle ?? {}) as Record<string, unknown>;
+    const parsed = linkSchema.safeParse({
+      v: 1,
+      o: overlaySchema.parse({ ...row.document, id }),
+      mode,
+      channel,
+      ...(mode === 'studio' || !bundle.rules
+        ? {}
+        : { saved: { rules: bundle.rules, commands: bundle.commands ?? [], wheel: bundle.wheel } }),
+    });
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+const cloudParams = (hash: string) => {
+  const q = new URLSearchParams(hash.replace(/^#/, ''));
+  const mode = q.get('m') as OverlayLink['mode'];
+  if (!q.get('o') || !q.get('k') || !LINK_MODES.includes(mode)) return null;
+  return { id: q.get('o')!, key: q.get('k')!, mode, channel: q.get('c') ?? '' };
+};
+
+function Source({ link, reload }: { link: OverlayLink; reload?: () => Promise<OverlayLink | null> }) {
+  // A link that reads a real channel shows real numbers, and a sample link shows samples, whatever each piece
+  // was set to while designing. Studio links keep the choices made in the editor.
+  const forMode = (o: Overlay): Overlay =>
+    link.mode === 'studio'
+      ? o
+      : {
+          ...o,
+          elements: o.elements.map((e) => ({
+            ...e,
+            props: { ...e.props, source: link.mode === 'demo' ? 'demo' : 'live' },
+          })),
+        };
+  const [doc, setDocRaw] = useState<Overlay>(() => forMode(link.o));
+  const setDoc = (o: Overlay) => setDocRaw(forMode(o));
   const [live, setLive] = useState<LiveData | null>(null);
   const [alerts, setAlerts] = useState<AlertEffect[]>([]);
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   const hasAlerts = useRef(false);
+  // A link made in an account picks up design changes without being recreated.
+  useEffect(() => {
+    if (!reload) return;
+    const timer = setInterval(() => {
+      void reload().then((next) => {
+        if (next && JSON.stringify(forMode(next.o)) !== JSON.stringify(docRef.current)) setDoc(next.o);
+      });
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  const docRef = useRef(doc);
+  docRef.current = doc;
   hasAlerts.current = doc.elements.some((e) => e.kind === 'alert' && !e.hidden);
   useEffect(() => {
     const onResize = () => setSize({ w: innerWidth, h: innerHeight });
@@ -92,12 +177,20 @@ function Source({ link }: { link: OverlayLink }) {
           }
         }, 5000),
       ];
-      if (link.mode === 'demo') timers.push(setInterval(() => runtime.events.ingest(demoEvent()), 2500));
+      if (link.mode === 'demo') {
+        // Cycle through every kind of event so each piece of the design shows something quickly.
+        let step = 0;
+        timers.push(setInterval(() => runtime.events.ingest(demoEvent(demoStep(step++))), 1400));
+      }
       const watcher = link.mode === 'twitch' ? new TwitchWatcher((e) => runtime.events.ingest(e)) : null;
       watcher?.start(link.channel);
+      // TikTok: the page asks LiveLoom Helper (running on this computer) to watch the user.
+      const helper = link.mode === 'helper' ? new HelperClient((e) => runtime.events.ingest(e)) : null;
+      helper?.start(link.channel);
       stops.push(() => {
         timers.forEach(clearInterval);
         watcher?.stop();
+        helper?.stop();
       });
     }
     return () => stops.forEach((s) => s());
@@ -121,8 +214,13 @@ function Source({ link }: { link: OverlayLink }) {
 
 function Page() {
   const [link, setLink] = useState<OverlayLink | null | 'bad'>(null);
+  const cloud = cloudParams(location.hash);
+  const reload = cloud ? () => fetchCloud(cloud.id, cloud.key, cloud.mode, cloud.channel) : undefined;
   useEffect(() => {
-    void decodeLink(location.hash).then((l) => setLink(l ?? 'bad'));
+    const first = cloud
+      ? fetchCloud(cloud.id, cloud.key, cloud.mode, cloud.channel)
+      : decodeLink(location.hash);
+    void first.then((l) => setLink(l ?? 'bad'));
   }, []);
   if (link === null) return null;
   if (link === 'bad')
@@ -132,6 +230,6 @@ function Page() {
         This overlay link is not valid or was cut off. Copy it again from LiveLoom, Overlays.
       </p>
     );
-  return <Source link={link} />;
+  return <Source link={link} reload={reload} />;
 }
 createRoot(document.getElementById('root')!).render(<Page />);

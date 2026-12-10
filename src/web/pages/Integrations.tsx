@@ -133,6 +133,85 @@ function Twitch({ state }: { state: Snapshot }) {
 }
 
 /** Website version: reads a channel's public chat. No sign-in, no token, nothing stored but the name. */
+const HELPER_TEXT: Record<string, string> = {
+  idle: 'Not watching anyone',
+  connecting: 'Connecting to LiveLoom Helper…',
+  offline: 'Waiting for the LIVE to start (checking every 30 seconds)',
+  live: 'Live: reading the stream',
+  ended: 'The LIVE ended. Waiting for the next one',
+  error: 'Problem',
+  no_connector: 'The TikTok reader is not installed',
+};
+
+function TikTokHelper({ state }: { state: Snapshot }) {
+  const t = state.integrations.tiktok;
+  const [username, setUsername] = useState(t.username);
+  const on = t.state !== 'idle';
+  return (
+    <Panel title="TikTok LIVE (through LiveLoom Helper)">
+      <p className="text-sm text-muted">
+        Type your TikTok user name and LiveLoom notices when you go live. TikTok offers no public way to read
+        live events from a web page, so a small program, LiveLoom Helper, runs on the computer you stream from
+        and passes the events to this page. Nothing is hosted for you: the helper and this tab have to stay
+        open while you stream, which is why this costs nothing to run.
+      </p>
+      <p className="panel mt-3 text-sm">
+        <b>Unofficial and not yet tested against a real TikTok LIVE.</b> The helper reads TikTok’s own live
+        feed using an open-source library, not an approved TikTok interface. TikTok can change or block that
+        at any time, and its rules may not allow it, so use it at your own risk. The helper was tested against
+        a simulated stream.
+      </p>
+      <ol className="mt-3 grid list-decimal gap-1 pl-5 text-sm">
+        <li>
+          Install Node.js (version 20 or newer), then in the <code>helper</code> folder of the LiveLoom
+          project run <code>npm install</code> and <code>npm install tiktok-live-connector</code>.
+        </li>
+        <li>
+          Start it with <code>node liveloom-helper.mjs</code> and leave that window open.
+        </li>
+        <li>
+          Enter your user name below. Safari does not allow this page to talk to the helper; use Chrome, Edge
+          or Firefox.
+        </li>
+      </ol>
+      <p role="status" className="mt-3 font-semibold">
+        {HELPER_TEXT[t.state] ?? t.state}
+        {t.username ? `: @${t.username}` : ''}
+        {t.version ? <span className="font-normal text-muted"> · helper {t.version}</span> : null}
+      </p>
+      {t.error && (
+        <p role="alert" className="mt-1 text-sm text-danger">
+          {t.error}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <Text
+          label="TikTok user name"
+          value={username}
+          maxLength={25}
+          placeholder="yourname"
+          onChange={setUsername}
+          className="min-w-64 flex-1"
+        />
+        <button
+          className="btn btn-primary"
+          disabled={!username.trim()}
+          onClick={async () =>
+            (await post('/api/tiktok/watch', { username })) && say('Watching for your LIVE')
+          }
+        >
+          {on ? 'Switch user' : 'Watch for my LIVE'}
+        </button>
+        {on && (
+          <button className="btn" onClick={() => void post('/api/tiktok/stop')}>
+            Stop
+          </button>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 function TwitchWatch({ state }: { state: Snapshot }) {
   const t = state.integrations.twitch;
   const [channel, setChannel] = useState(t.login ?? '');
@@ -447,6 +526,7 @@ export function Integrations({ state }: { state: Snapshot }) {
       </PageHead>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {__STATIC__ ? <TwitchWatch state={state} /> : <Twitch state={state} />}
+        {__STATIC__ && <TikTokHelper state={state} />}
         <Obs state={state} />
         <Destinations state={state} />
         {!__STATIC__ && <IncomingHook state={state} />}

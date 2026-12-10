@@ -10,7 +10,7 @@ const SITE = process.argv.includes('--site');
 const out = SITE ? 'docs' : 'dist';
 if (SITE) {
   // docs/ also holds written documentation, so only generated files are replaced.
-  for (const f of ['index.html', '404.html', 'overlay.html', 'app.js', 'overlay.js', 'app.css', 'logo.svg', '.nojekyll'])
+  for (const f of ['index.html', '404.html', 'overlay.html', 'app.js', 'overlay.js', 'app.css', 'logo.svg', 'config.js', '.nojekyll'])
     await rm(join(out, f), { force: true });
 } else await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -57,12 +57,13 @@ const page = (title, script, htmlClass = '') => `<!doctype html>
 ${SITE ? '' : '<link rel="manifest" href="/manifest.webmanifest">\n'}<meta name="theme-color" content="#121119">
 <link rel="stylesheet" href="${root}app.css">
 </head>
-<body><div id="root"></div><script type="module" src="${root}${script}"></script></body>
+<body><div id="root"></div>${SITE ? '<script src="config.js"></script>' : ''}<script type="module" src="${root}${script}"></script></body>
 </html>
 `;
 await writeFile(`${out}/index.html`, page('LiveLoom', 'app.js'));
 await copyFile('public/logo.svg', `${out}/logo.svg`);
 if (SITE) {
+  await copyFile('public/config.js', `${out}/config.js`);
   await writeFile(`${out}/404.html`, page('LiveLoom', 'app.js'));
   await writeFile(`${out}/overlay.html`, page('LiveLoom overlay', 'overlay.js', 'source-page'));
   await writeFile(`${out}/.nojekyll`, '');

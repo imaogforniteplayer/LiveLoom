@@ -1,0 +1,19 @@
+{
+  "name": "liveloom-helper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads a TikTok LIVE on your own computer and hands the events to LiveLoom in your browser.",
+  "bin": {
+    "liveloom-helper": "liveloom-helper.mjs"
+  },
+  "scripts": {
+    "start": "node liveloom-helper.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

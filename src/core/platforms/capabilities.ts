@@ -32,7 +32,7 @@ export interface PlatformInfo {
   status: 'active' | 'closed' | 'destination';
   support: Record<Capability, Support>;
   /** `connector`: an official connection is built, but has only been tested against a simulated service. */
-  liveloom: 'demo' | 'normalizer' | 'connector' | 'none';
+  liveloom: 'demo' | 'normalizer' | 'connector' | 'unofficial' | 'none';
   note: string;
   sources: string[];
 }
@@ -50,9 +50,9 @@ export const PLATFORMS: PlatformInfo[] = [
     id: 'tiktok',
     name: 'TikTok LIVE',
     status: 'active',
-    liveloom: 'demo',
+    liveloom: 'unofficial',
     support: fill('no'),
-    note: 'No official LIVE events API was found (based on third-party reports, not a TikTok statement). Unofficial connectors exist; LiveLoom does not include one.',
+    note: 'No official LIVE events API was found (based on third-party reports, not a TikTok statement). LiveLoom can read a LIVE through LiveLoom Helper, a program you run on your own computer that uses an open-source library to read TikTok’s own live feed. That is an unofficial connection: TikTok can change or block it, and its rules may not allow it. Signing in with TikTok only proves the account is yours; it does not give LiveLoom live data.',
     sources: [
       'https://dev.to/rngrow_26ac7d2e4c5dc10a00/there-is-no-official-tiktok-live-api-here-is-how-to-get-the-data-anyway-62n',
     ],

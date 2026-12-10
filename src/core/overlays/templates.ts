@@ -16,6 +16,12 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   subathon: { label: 'Subathon timer', w: 460, h: 190, text: 'Subathon' },
   likeathon: { label: 'Likeathon', w: 640, h: 120, text: 'Likeathon' },
   wheel: { label: 'Spin wheel', w: 600, h: 600, text: '' },
+  giftfeed: { label: 'Gift feed', w: 520, h: 420, text: 'Gifts' },
+  giftcounter: { label: 'Gift counter', w: 380, h: 170, text: 'Gifts received' },
+  viewers: { label: 'Viewer count', w: 320, h: 110, text: 'Watching' },
+  coinjar: { label: 'Coin jar', w: 380, h: 480, text: 'Coin jar' },
+  fireworks: { label: 'Fireworks', w: 900, h: 640, text: '' },
+  frame: { label: 'Camera frame', w: 640, h: 360, text: '' },
 };
 
 export function createElement(
@@ -27,7 +33,12 @@ export function createElement(
   const w = Math.min(meta.w, canvas.width),
     h = Math.min(meta.h, canvas.height);
   const bare =
-    kind === 'text' || kind === 'image' || kind === 'video' || kind === 'alert' || kind === 'wheel';
+    kind === 'text' ||
+    kind === 'image' ||
+    kind === 'video' ||
+    kind === 'wheel' ||
+    kind === 'fireworks' ||
+    kind === 'frame';
   return {
     id,
     kind,
@@ -42,13 +53,16 @@ export function createElement(
     hidden: false,
     style: {
       color: '#ffffff',
-      background: bare ? 'transparent' : '#15131fd9',
+      background: bare ? 'transparent' : kind === 'alert' ? '#15131fee' : '#15131fd9',
       borderColor: '#8b5cf6',
-      borderWidth: bare ? 0 : 2,
+      borderWidth: kind === 'frame' ? 10 : kind === 'alert' ? 3 : bare ? 0 : 2,
       radius: 18,
       fontFamily: 'System',
-      fontSize: kind === 'chat' || kind === 'leaderboard' ? 26 : kind === 'text' ? 64 : 34,
+      fontSize:
+        kind === 'chat' || kind === 'leaderboard' ? 26 : kind === 'giftfeed' ? 24 : kind === 'text' ? 64 : 34,
       animation: kind === 'alert' ? 'pop' : 'none',
+      ...(bare ? {} : { glow: '#8b5cf666', glowBlur: 22 }),
+      ...(kind === 'frame' ? { gradient: { from: '#8b5cf6', to: '#22d3ee', angle: 135 } } : {}),
     },
     props: {
       text: meta.text,
@@ -71,6 +85,9 @@ export const TEMPLATES = [
   { id: 'vertical', name: 'Vertical LIVE', width: 1080, height: 1920 },
   { id: 'starting', name: 'Starting soon', width: 1920, height: 1080 },
   { id: 'square', name: 'Square games', width: 1080, height: 1080 },
+  { id: 'gifts', name: 'Gifts and fireworks', width: 1920, height: 1080 },
+  { id: 'supporters', name: 'Top supporters', width: 1920, height: 1080 },
+  { id: 'camera', name: 'Camera frame and counters', width: 1920, height: 1080 },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -107,6 +124,26 @@ const LAYOUTS: Record<TemplateId, Spec[]> = {
   square: [
     ['wheel', 240, 160],
     ['likeathon', 220, 900],
+  ],
+  gifts: [
+    ['fireworks', 510, 120, { metric: 'gifts' }, undefined, [900, 640]],
+    ['giftfeed', 40, 560, { limit: 6 }, undefined, [560, 480]],
+    ['giftcounter', 1480, 60, { unit: '' }],
+    ['coinjar', 1480, 560, { target: 500, unit: '' }],
+  ],
+  supporters: [
+    ['leaderboard', 60, 80, { text: 'Top gifters', board: 'gifters', limit: 5 }, undefined, [480, 420]],
+    ['leaderboard', 580, 80, { text: 'Top likers', board: 'likers', limit: 5 }, undefined, [480, 420]],
+    ['recent', 60, 540, { text: 'Latest follower', recent: 'follow' }],
+    ['recent', 60, 680, { text: 'Latest share', recent: 'share' }],
+    ['recent', 60, 820, { text: 'Latest gifter', recent: 'gift' }],
+  ],
+  camera: [
+    ['frame', 60, 60],
+    ['viewers', 60, 450],
+    ['goal', 60, 600, { metric: 'likes', text: 'Like goal', target: 1000 }, undefined, [640, 120]],
+    ['goal', 60, 750, { metric: 'follows', text: 'Follow goal', target: 100 }, undefined, [640, 120]],
+    ['goal', 60, 900, { metric: 'shares', text: 'Share goal', target: 50 }, undefined, [640, 120]],
   ],
 };
 

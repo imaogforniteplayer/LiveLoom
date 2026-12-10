@@ -28,7 +28,12 @@ import { encodeLink, LINK_MODES, type OverlayLink } from '../../core/overlays/li
 import { cleanChannel, validChannel } from '../../core/platforms/twitchIrc.ts';
 import { ObsBrowser, validObsTarget } from './obsBrowser.ts';
 import { TwitchWatcher } from './twitchWatch.ts';
+import { HelperClient } from './helper.ts';
+import { cleanTikTok, validTikTok } from '../../core/platforms/tiktok.ts';
 import { ruleListSchema } from '../../core/automations/schema.ts';
+import { CloudSync, randomKey, type Level } from '../cloud/sync.ts';
+import type { Cloud } from '../cloud/supabase.ts';
+import { sharedCloud } from '../cloud/client.ts';
 
 export const STORAGE_KEY = 'liveloom.studio.v1';
 export const UPLOADS_KEY = 'liveloom.uploads.v1';
@@ -83,6 +88,8 @@ interface Persisted {
   settings: Settings;
   /** The Twitch channel being watched, if the person turned that on. */
   watching: string;
+  /** The TikTok user being watched through LiveLoom Helper. */
+  tiktok: string;
 }
 
 export interface BackendOptions {
@@ -91,6 +98,8 @@ export interface BackendOptions {
   base?: () => string;
   /** Tests replace the network; real use sends nothing but the person's own Discord/webhook posts. */
   fetch?: typeof fetch;
+  /** Signed-in account: designs and rules are kept in Supabase as well as in this browser. */
+  cloud?: Cloud;
   /** Tests point the chat reader at a fake chat server. */
   ircUrl?: () => string;
 }
@@ -100,6 +109,8 @@ export class LocalBackend {
   private overlays: StoredOverlay[];
   private settings: Settings;
   private watching: string;
+  private tiktok: string;
+  private readonly helper: HelperClient;
   private uploads: Record<string, string>;
   private readonly listeners = new Set<(m: Message) => void>();
   private readonly storage: Storage | null;
@@ -122,17 +133,29 @@ export class LocalBackend {
   private closed = false;
   private readonly startedAt = Date.now();
   private readonly doFetch: typeof fetch;
+  private readonly sync: CloudSync | null;
+  private level: Level | null = null;
+  private cloudState: 'local' | 'loading' | 'ready' | 'error' = 'local';
+  private cloudError = '';
+  private readonly storeKey: string;
+  private readonly uploadsKey: string;
+  readonly ready: Promise<void>;
   private readonly base: () => string;
 
-  constructor(options: BackendOptions = {}) {
+  constructor(private readonly options: BackendOptions = {}) {
     this.storage = options.storage === undefined ? safeStorage() : options.storage;
     this.doFetch = options.fetch ?? ((...a) => fetch(...a));
     this.base = options.base ?? (() => location.href.split('#')[0]!.split('?')[0]!);
+    this.sync = options.cloud?.session() ? new CloudSync(options.cloud) : null;
+    const suffix = this.sync ? `.${this.sync.userId}` : '';
+    this.storeKey = STORAGE_KEY + suffix;
+    this.uploadsKey = UPLOADS_KEY + suffix;
     const loaded = this.load();
     this.runtime = new Runtime(loaded.saved, randomInt);
     this.overlays = loaded.overlays;
     this.settings = loaded.settings;
     this.watching = loaded.watching;
+    this.tiktok = loaded.tiktok;
     this.uploads = this.loadUploads();
 
     this.obs = new ObsBrowser(() => this.changed());
@@ -140,6 +163,10 @@ export class LocalBackend {
       (e) => this.runtime.events.ingest(e),
       () => this.changed(),
       options.ircUrl,
+    );
+    this.helper = new HelperClient(
+      (e) => this.runtime.events.ingest(e),
+      () => this.changed(),
     );
     this.runtime.events.subscribe((event) => {
       this.emit({ kind: 'event', event });
@@ -166,8 +193,106 @@ export class LocalBackend {
       addEventListener('pagehide', () => this.flush());
     }
     if (this.watching) this.watcher.start(this.watching);
+    if (this.tiktok) this.helper.start(this.tiktok);
     const o = this.settings.obs;
     if (o?.auto) this.obs.connect(o.host, o.port, o.password).catch(() => {});
+    this.cloudState = this.sync ? 'loading' : 'local';
+    this.ready = this.sync ? this.hydrate() : Promise.resolve();
+  }
+
+  // ---- account -------------------------------------------------------------------------
+  private newToken() {
+    return this.sync ? randomKey() : 'local';
+  }
+  private workspace() {
+    const { rules, commands, wheel, rewards, moderation } = this.runtime.save();
+    return { rules, commands, wheel, rewards, moderation, gear: this.settings.gear };
+  }
+  private bundle() {
+    const { rules, commands, wheel } = this.runtime.save();
+    return { rules, commands, wheel };
+  }
+  /** Loads this account's designs and rules from Supabase, replacing the copy cached in this browser. */
+  private async hydrate() {
+    const sync = this.sync!;
+    try {
+      const got = await sync.pull();
+      this.level = got.level;
+      if (got.workspace) this.applyWorkspace(got.workspace);
+      if (got.overlays.length) {
+        this.overlays = got.overlays.flatMap((row) => {
+          const parsed = overlaySchema.safeParse({ ...row.document, id: row.id, name: row.name });
+          return parsed.success ? [{ ...parsed.data, token: row.link_key }] : [];
+        });
+      } else {
+        // A new account: keep the starter overlay, and save it so its link works.
+        for (const o of this.overlays) await sync.putOverlay(o, this.bundle());
+      }
+      if (!got.workspace)
+        sync.queueWorkspace(this.workspace(), this.bundle(), (m) => (this.cloudError = m), 0);
+      this.cloudState = 'ready';
+      this.cloudError = '';
+    } catch (e) {
+      this.cloudState = 'error';
+      this.cloudError = (e as Error).message;
+    }
+    this.overlaysSent = null;
+    this.changed();
+  }
+  /** Applies a saved workspace. A malformed one is ignored rather than breaking the Studio. */
+  private applyWorkspace(w: Record<string, unknown>) {
+    try {
+      const rules = ruleListSchema.parse(w.rules ?? []);
+      const actions = [
+        { type: 'wheel.set', wheel: w.wheel },
+        { type: 'rewards.set', rewards: w.rewards },
+        { type: 'moderation.set', moderation: w.moderation },
+      ];
+      for (const a of actions) gameActionSchema.parse(a);
+      this.runtime.setRules(rules);
+      if (w.commands !== undefined) this.runtime.setCommands(w.commands);
+      for (const a of actions) this.runtime.game(a);
+      const gear = gearListSchema.safeParse(w.gear);
+      if (gear.success) this.set({ gear: gear.data });
+    } catch {
+      this.cloudError = 'Your saved rules could not be read, so this browser kept its own copy.';
+    }
+  }
+  private account() {
+    const session = this.sync ? (this.options.cloud?.session() ?? null) : null;
+    if (!session) return { mode: 'local' as const };
+    const providers = [...new Set((session.user.identities ?? []).map((i) => i.provider))];
+    return {
+      mode: 'cloud' as const,
+      state: this.cloudState,
+      error: this.cloudError,
+      email: session.user.email ?? '',
+      providers,
+      level: this.level ?? {
+        level: 'basic' as const,
+        overlays: this.overlays.length,
+        overlayLimit: 3,
+        ruleLimit: 10,
+        customCss: false,
+      },
+    };
+  }
+  /** Friendly checks before a change goes to the database, which enforces the same limits itself. */
+  private checkOverlayRoom(adding: number) {
+    if (!this.sync) return;
+    const lim = this.level?.overlayLimit ?? 3;
+    if (this.overlays.length + adding > lim)
+      throw new HttpError(
+        403,
+        `You have reached your limit of ${lim} overlays. Connect Twitch, YouTube or TikTok to raise it.`,
+      );
+  }
+  private async cloud<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (e) {
+      throw new HttpError(((e as { status?: number }).status ?? 0) === 401 ? 401 : 409, (e as Error).message);
+    }
   }
 
   // ---- storage ---------------------------------------------------------------------
@@ -175,12 +300,13 @@ export class LocalBackend {
     const fresh = (): Persisted => ({
       version: 1,
       saved: defaultSaved(),
-      overlays: [{ ...fromTemplate('alerts', 'starter', Date.now()), token: 'local' }],
+      overlays: [{ ...fromTemplate('alerts', uid(), Date.now()), token: this.newToken() }],
       settings: defaultSettings(),
       watching: '',
+      tiktok: '',
     });
     try {
-      const text = this.storage?.getItem(STORAGE_KEY);
+      const text = this.storage?.getItem(this.storeKey);
       if (!text) return fresh();
       const raw = JSON.parse(text);
       if (raw?.version !== 1) return fresh();
@@ -188,19 +314,25 @@ export class LocalBackend {
       const overlays = z
         .array(overlaySchema)
         .parse(raw.overlays)
-        .map((o) => ({ ...o, token: 'local' }));
+        .map((o) => ({
+          ...o,
+          token: this.sync
+            ? (raw.overlays.find((x: { id: string; token?: string }) => x.id === o.id)?.token ?? randomKey())
+            : 'local',
+        }));
       return {
         version: 1,
         saved: { ...defaultSaved(), ...raw.saved },
         overlays,
         settings: { ...defaultSettings(), ...settingsSchema.partial().parse(raw.settings ?? {}) },
         watching: typeof raw.watching === 'string' && validChannel(raw.watching) ? raw.watching : '',
+        tiktok: typeof raw.tiktok === 'string' && validTikTok(raw.tiktok) ? raw.tiktok : '',
       };
     } catch {
       // Keep the unreadable copy so nothing is lost, then start clean.
       try {
-        const bad = this.storage?.getItem(STORAGE_KEY);
-        if (bad) this.storage?.setItem(`${STORAGE_KEY}.unreadable-${Date.now()}`, bad);
+        const bad = this.storage?.getItem(this.storeKey);
+        if (bad) this.storage?.setItem(`${this.storeKey}.unreadable-${Date.now()}`, bad);
       } catch {
         /* storage full */
       }
@@ -209,7 +341,7 @@ export class LocalBackend {
   }
   private loadUploads(): Record<string, string> {
     try {
-      const raw = JSON.parse(this.storage?.getItem(UPLOADS_KEY) ?? '{}');
+      const raw = JSON.parse(this.storage?.getItem(this.uploadsKey) ?? '{}');
       return z.record(z.string()).parse(raw);
     } catch {
       return {};
@@ -225,9 +357,10 @@ export class LocalBackend {
         overlays: this.overlays,
         settings: this.settings,
         watching: this.watching,
+        tiktok: this.tiktok,
       };
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(data));
-      this.storage.setItem(UPLOADS_KEY, JSON.stringify(this.uploads));
+      this.storage.setItem(this.storeKey, JSON.stringify(data));
+      this.storage.setItem(this.uploadsKey, JSON.stringify(this.uploads));
       this.storageError = '';
     } catch {
       this.storageError = 'This browser has no room left to save. Export a backup and remove uploads.';
@@ -253,6 +386,8 @@ export class LocalBackend {
   }
   private changed() {
     if (this.closed) return;
+    if (this.sync && this.cloudState === 'ready')
+      this.sync.queueWorkspace(this.workspace(), this.bundle(), (m) => (this.cloudError = m));
     this.saveTimer ??= setTimeout(() => this.persist(), 300);
     this.pushTimer ??= setTimeout(() => {
       this.pushTimer = null;
@@ -444,6 +579,7 @@ export class LocalBackend {
       commands: r.bot.commands,
       replies: r.replies,
       overlays: this.overlays,
+      account: this.account(),
       simulating: this.simulator !== null,
       leaderboard: { demo: r.points.leaderboard('demo'), live: r.points.leaderboard('live') },
       standings: { demo: r.points.standings('demo', 25), live: r.points.standings('live', 25) },
@@ -452,14 +588,14 @@ export class LocalBackend {
       moderation: r.state.moderation,
       hiddenCount: r.hiddenCount,
       health: {
-        version: '0.3.0',
+        version: '0.4.0',
         node: 'browser',
         uptimeSec: Math.round((now - this.startedAt) / 1000),
         dataBytes: (() => {
           try {
             return (
-              (this.storage?.getItem(STORAGE_KEY)?.length ?? 0) +
-              (this.storage?.getItem(UPLOADS_KEY)?.length ?? 0)
+              (this.storage?.getItem(this.storeKey)?.length ?? 0) +
+              (this.storage?.getItem(this.uploadsKey)?.length ?? 0)
             );
           } catch {
             return 0;
@@ -507,6 +643,7 @@ export class LocalBackend {
             : null,
         },
         twitch: { ...this.twitchStatus(), clientId: '' },
+        tiktok: this.helper.status(),
         activity: this.activity,
       },
     };
@@ -586,10 +723,12 @@ export class LocalBackend {
     if (!o) throw new HttpError(404, 'Overlay not found');
     return o;
   }
-  private addOverlay(doc: Omit<StoredOverlay, 'token'>) {
+  private async addOverlay(doc: Omit<StoredOverlay, 'token'>) {
     if (this.overlays.length >= MAX_OVERLAYS)
       throw new HttpError(409, `Limit of ${MAX_OVERLAYS} overlays reached`);
-    const o = { ...doc, token: 'local' };
+    this.checkOverlayRoom(1);
+    const o = { ...doc, token: this.newToken() };
+    if (this.sync) await this.cloud(() => this.sync!.putOverlay(o, this.bundle()));
     this.overlays = [...this.overlays, o];
     return o;
   }
@@ -612,8 +751,16 @@ export class LocalBackend {
         .object({ running: z.boolean(), intervalMs: z.number().int().min(250).max(30_000).optional() })
         .parse(input);
       this.setSimulator(s.running, s.intervalMs);
-    } else if (path === '/api/rules') rt.setRules(z.object({ rules: z.unknown() }).parse(input).rules);
-    else if ((match = path.match(/^\/api\/rules\/([\w-]+)\/test$/))) {
+    } else if (path === '/api/rules') {
+      const rules = z.object({ rules: z.unknown() }).parse(input).rules;
+      const lim = this.level?.ruleLimit;
+      if (this.sync && lim && Array.isArray(rules) && rules.length > lim)
+        throw new HttpError(
+          403,
+          `You have reached your limit of ${lim} rules. Connect Twitch, YouTube or TikTok to raise it.`,
+        );
+      rt.setRules(rules);
+    } else if ((match = path.match(/^\/api\/rules\/([\w-]+)\/test$/))) {
       const rule = rt.automations.getRules().find((r) => r.id === match![1]);
       if (!rule) throw new HttpError(404, 'Rule not found');
       const trigger = rule.triggers[0]!;
@@ -657,12 +804,24 @@ export class LocalBackend {
       rt.setCommands(b.commands);
       for (const a of actions) rt.game(a);
       this.set({ gear: b.gear });
-      this.overlays = b.overlays.map((o) => ({ ...o, token: 'local' }));
+      if (this.sync) {
+        const lim = this.level?.overlayLimit ?? 3;
+        if (b.overlays.length > lim)
+          throw new HttpError(403, `This backup has ${b.overlays.length} overlays but your limit is ${lim}.`);
+        const next = b.overlays.map((o) => ({
+          ...o,
+          token: this.overlays.find((x) => x.id === o.id)?.token ?? this.newToken(),
+        }));
+        for (const o of next) await this.cloud(() => this.sync!.putOverlay(o, this.bundle()));
+        for (const old of this.overlays)
+          if (!next.some((n) => n.id === old.id)) await this.cloud(() => this.sync!.deleteOverlay(old.id));
+        this.overlays = next;
+      } else this.overlays = b.overlays.map((o) => ({ ...o, token: 'local' }));
       this.overlaysSent = null;
       result = { ok: true, overlays: this.overlays.length, rules: b.rules.length };
     } else if (path === '/api/overlays/import') {
       const raw = z.object({ overlay: z.record(z.unknown()) }).parse(input).overlay;
-      result = this.addOverlay(overlaySchema.parse({ ...raw, id: uid(), updatedAt: Date.now() }));
+      result = await this.addOverlay(overlaySchema.parse({ ...raw, id: uid(), updatedAt: Date.now() }));
     } else if (path === '/api/redeem') {
       const r = z.object({ key: z.string().max(200), rewardId: z.string().max(60) }).parse(input);
       result = rt.redeem(r.key, r.rewardId);
@@ -746,6 +905,15 @@ export class LocalBackend {
         throw new HttpError(400, 'A Twitch channel name uses letters, numbers and _ (3 to 25 characters).');
       this.watching = channel;
       this.watcher.start(channel);
+    } else if (path === '/api/tiktok/watch') {
+      const username = cleanTikTok(z.object({ username: z.string().max(40) }).parse(input).username);
+      if (!validTikTok(username))
+        throw new HttpError(400, 'A TikTok user name uses letters, numbers, _ and . (2 to 24 characters).');
+      this.tiktok = username;
+      this.helper.start(username);
+    } else if (path === '/api/tiktok/stop') {
+      this.tiktok = '';
+      this.helper.stop();
     } else if (path === '/api/twitch/stop') {
       this.watching = '';
       this.watcher.stop();
@@ -850,43 +1018,51 @@ export class LocalBackend {
       const { template } = z
         .object({ template: z.enum(TEMPLATES.map((t) => t.id) as [TemplateId, ...TemplateId[]]) })
         .parse(input);
-      result = this.addOverlay(fromTemplate(template, uid(), Date.now()));
+      result = await this.addOverlay(fromTemplate(template, uid(), Date.now()));
     } else if ((match = path.match(/^\/api\/overlays\/([\w-]+)(\/duplicate|\/delete|\/link)?$/))) {
       const o = this.findOverlay(match[1]!);
       if (match[2] === '/duplicate') {
         const { token: _t, ...doc } = o;
-        result = this.addOverlay({
+        result = await this.addOverlay({
           ...structuredClone(doc),
           id: uid(),
           name: `${o.name} copy`.slice(0, 80),
           updatedAt: Date.now(),
         });
       } else if (match[2] === '/delete') {
+        if (this.sync) await this.cloud(() => this.sync!.deleteOverlay(o.id));
         this.overlays = this.overlays.filter((x) => x !== o);
       } else if (match[2] === '/link') {
         const b = z
           .object({ mode: z.enum(LINK_MODES), channel: z.string().max(40).default('') })
           .parse(input);
-        const channel = cleanChannel(b.channel);
+        const channel = b.mode === 'helper' ? cleanTikTok(b.channel) : cleanChannel(b.channel);
         if (b.mode === 'twitch' && !validChannel(channel))
           throw new HttpError(400, 'Enter the Twitch channel this link should read.');
+        if (b.mode === 'helper' && !validTikTok(channel))
+          throw new HttpError(400, 'Enter the TikTok user name this link should watch.');
         const { token: _t, ...doc } = o;
         const { rules, commands, wheel } = rt.save();
         const link: OverlayLink = {
           v: 1,
           o: doc,
           mode: b.mode,
-          channel: b.mode === 'twitch' ? channel : '',
+          channel: b.mode === 'twitch' || b.mode === 'helper' ? channel : '',
           ...(b.mode === 'studio' ? {} : { saved: { rules, commands, wheel } }),
         };
-        const code = await encodeLink(link);
         const url = new URL('overlay.html', this.base());
-        url.hash = code;
+        if (this.sync) {
+          // The design stays in the account; the link is only an id and a key.
+          const q = new URLSearchParams({ o: o.id, k: o.token, m: b.mode });
+          if (b.mode === 'twitch' || b.mode === 'helper') q.set('c', channel);
+          url.hash = q.toString();
+        } else url.hash = await encodeLink(link);
         result = { url: url.toString(), length: url.toString().length };
       } else {
         const doc = overlaySchema.parse(input);
         if (doc.id !== o.id) throw new HttpError(400, 'Overlay id mismatch');
-        const next = { ...doc, updatedAt: Date.now(), token: 'local' };
+        const next = { ...doc, updatedAt: Date.now(), token: o.token };
+        if (this.sync) await this.cloud(() => this.sync!.putOverlay(next, this.bundle()));
         this.overlays = this.overlays.map((x) => (x === o ? next : x));
         this.pushOverlay(o.id);
         result = next;
@@ -900,6 +1076,7 @@ export class LocalBackend {
     clearInterval(this.ticker);
     this.setSimulator(false);
     this.watcher.stop();
+    this.helper.stop();
     this.obs.disconnect();
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
@@ -922,4 +1099,4 @@ function safeStorage(): Storage | null {
 }
 
 let instance: LocalBackend | null = null;
-export const local = () => (instance ??= new LocalBackend());
+export const local = () => (instance ??= new LocalBackend({ cloud: sharedCloud() ?? undefined }));

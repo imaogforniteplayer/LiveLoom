@@ -2,15 +2,32 @@
 
 **Everything Behind Your Stream.**
 
-Version 0.3.0 is an early, single-user build. **It runs in the browser**: open the website and the Studio
-runs inside the page, with no install, no account and no server. Overlays are **links** that you paste
-into OBS or any app that shows a web link. A desktop copy that runs on your own computer (Node.js) is
+Version 0.4.0 is an early build. **It runs in the browser**: open the website and the Studio runs inside
+the page, with no install and no server to pay for. With accounts switched on (a Supabase project, see
+[`docs/SETUP.md`](docs/SETUP.md)) you sign in to make overlays and links; without it everything stays in
+one browser. Overlays are **links** that you paste into OBS or any app that shows a web link. A desktop copy that runs on your own computer (Node.js) is
 still in this repository, but the website is the main way to use LiveLoom.
 
 Demo mode works with no setup. In the browser it can read a **Twitch** channel's public chat, switch
 **OBS Studio** scenes and post to **Discord** and web addresses, but those connections have only been
 tested against simulated servers, not real ones (see
 [What has and has not been tested](#what-has-and-has-not-been-tested)).
+
+## Accounts, TikTok and the overlay editor (new in 0.4.0)
+
+- **Accounts.** With `public/config.js` pointing at a Supabase project, the app needs a sign-in (email, or
+  Twitch, YouTube/Google or TikTok through their own sign-in pages). Designs and rules are saved to the
+  account; each overlay link is just an id and a key, and picks up design changes within about 15 seconds.
+  Basic accounts get 3 overlays and 10 rules; accounts connected to a platform get 25, 100 and custom CSS.
+  The **database** enforces the limits. Setup: [`docs/SETUP.md`](docs/SETUP.md).
+- **TikTok LIVE.** Type your user name; **LiveLoom Helper** (`helper/`, run on your own computer) notices
+  when you go live and feeds events to the page. Unofficial, and only tested against a simulated stream.
+- **Overlays.** New pieces: gift feed, gift counter, viewer count, coin jar, gift fireworks, camera frame,
+  top likers, and "latest" for follows, gifters, sharers, likers and chatters. Every piece has editable text,
+  wording with `{placeholders}`, fonts, weights, gradients, glow, frosted blur, accent colours, one-click
+  looks, and (connected accounts) custom CSS. Three new templates: Gifts and fireworks, Top supporters,
+  Camera frame and counters. These imitate the kinds of overlays other tools offer; no other product's
+  designs or assets are used.
 
 ## The website (the browser version)
 
@@ -21,11 +38,14 @@ and clearing site data erases it; Settings has a backup download, a restore and 
 **Overlay links.** In Overlays, select **Overlay link** on a design, choose where it gets its events and
 copy the link. The design is stored inside the link (after the `#`, which is never sent to any website),
 so it keeps working when LiveLoom is closed. After editing a design, create the link again. A link never
-holds a password, token or webhook address. The three choices:
+holds a password, token or webhook address. (With accounts, the design is kept in the account instead and
+the link holds only an id and a key. Anyone with the link can see that one overlay.) The choices:
 
 - **A Twitch channel**: the overlay page reads that channel's public chat itself (chat, cheers,
   subscriptions, gifts, raids). No sign-in. Follows are not available (Twitch only sends them to a
   signed-in app) and nothing can be sent to chat. Your rules, commands and wheel are copied into the link.
+- **A TikTok LIVE**: the overlay page asks LiveLoom Helper on the same computer to watch the user name
+  (unofficial, see above).
 - **This LiveLoom tab**: mirrors the Studio live and follows edits. Browsers keep each app's data
   apart, so it only works in a window of the same browser, **not inside OBS's own Browser Source**
   (capture that window instead).
@@ -105,9 +125,11 @@ OBS itself or any other app**.
 - **Discord and webhooks**: https addresses on the public internet only. The address is treated like a
   password: stored on this computer, never shown again, never in backups. Private network addresses,
   redirects and mass mentions are refused. At most 20 sends a minute per destination.
-- **Everything else** (TikTok, YouTube, Kick, Instagram, Facebook, X, LinkedIn): **not connected**.
-  Translators for some YouTube and Kick payloads exist but there is no sign-in or live connection.
-  TikTok LIVE has no official events API that was found, and no unofficial connector is included.
+- **TikTok LIVE**: no official events API was found. LiveLoom Helper (optional, on your own computer, using
+  the open-source `tiktok-live-connector` that you install yourself) reads TikTok's own live feed. Unofficial,
+  can break or be blocked, and has only been tested against a simulated stream.
+- **Everything else** (YouTube, Kick, Instagram, Facebook, X, LinkedIn): **not connected**.
+  Translators for some YouTube and Kick payloads exist but there is no live connection.
 
 ## What has and has not been tested
 
@@ -129,14 +151,18 @@ Tested automatically (`npm test`, `npm run test:e2e`, `npm run test:db`):
 Also run on GitHub Actions (Ubuntu, Node 22, a real `npm install` and the official React and `ws` types):
 typecheck, unit tests, build, browser tests and the database tests all passed on 8 December 2026.
 
-Not tested: real Twitch (chat feed or sign-in), real OBS, real Discord, overlay links inside OBS or any other app (TikTok LIVE Studio and similar), Safari and Firefox, a real Supabase project, ESLint
+The accounts code was tested against a **fake Supabase** (sign-up, sign-in, PKCE, linking, limits, overlay
+links) and the database rules on a throwaway PostgreSQL. The TikTok helper was tested against a **fake
+TikTok connection**.
+
+Not tested: a real Supabase project, real Twitch, Google and TikTok sign-in apps, a real TikTok LIVE, real Twitch (chat feed or sign-in), real OBS, real Discord, overlay links inside OBS or any other app (TikTok LIVE Studio and similar), Safari and Firefox, a real Supabase project, ESLint
 (not set up), Windows or macOS.
 
 Try Twitch on a quiet test stream first, and tell us what you see.
 
 ## Not built
 
-Accounts, Supabase connection, cloud sync, subscriptions and billing (Stripe), admin dashboard,
+Subscriptions and billing (Stripe), admin dashboard,
 marketplace with admin uploads and licensing workflow, room codes, real chat-room moderation (chat safety only masks text inside LiveLoom), other live
 platform connections, a text-to-speech service (the browser's own voices only), PWA
 install, ESLint, and the move to Next.js, shadcn/ui and Framer Motion (they could not be installed
@@ -180,8 +206,8 @@ reloads. Alert sounds play from sources that contain a visible alert box.
 
 ## Database
 
-`supabase/migrations/` holds the planned Supabase schema with row level security. The app does **not
-use it yet**. `npm run test:db` applies it to a throwaway PostgreSQL (16 tested) with a small stand-in
+`supabase/migrations/` holds the Supabase schema with row level security. `0002` is used by accounts (overlays,
+link keys, account levels, workspaces); the rest is planned. `npm run test:db` applies it to a throwaway PostgreSQL (16 tested) with a small stand-in
 for Supabase's `auth` schema. It has not been run against a real Supabase project. To try it there:
 `supabase init`, `supabase link`, `supabase db push`, then run `supabase/seed.sql` in the SQL editor.
 
@@ -193,6 +219,7 @@ npm test
 npm run build
 npm run test:e2e      # desktop copy; needs: npx playwright install chromium
 npm run test:site     # the browser version, after npm run build:site
+npm run test:accounts # sign-in, limits and links against a fake Supabase
 npm run test:db       # needs PostgreSQL
 npm run format:check
 ```

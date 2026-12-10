@@ -105,8 +105,9 @@ export const Features = () => (
     ))}
     <Card title="Not built yet">
       <p>
-        Live connections for TikTok, YouTube, Kick and other platforms. Accounts and cloud sync. A marketplace
-        with purchases or creator payouts. Paid plans.
+        Official live connections for TikTok, YouTube, Kick and other platforms (TikTok works only through the
+        unofficial helper). A marketplace with purchases or creator payouts. Paid plans. Account sign-in with
+        Twitch, Google and TikTok has not been tried with the real apps yet.
       </p>
       <p>
         <Link to="/platforms" className="underline">

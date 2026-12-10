@@ -9,21 +9,29 @@ import { ruleListSchema } from '../automations/schema.ts';
 import { commandListSchema } from '../chat/commands.ts';
 import { wheelSchema } from '../games/wheel.ts';
 import { validChannel } from '../platforms/twitchIrc.ts';
+import { validTikTok } from '../platforms/tiktok.ts';
 
-export const LINK_MODES = ['demo', 'studio', 'twitch'] as const;
+export const LINK_MODES = ['demo', 'studio', 'twitch', 'helper'] as const;
 export type LinkMode = (typeof LINK_MODES)[number];
 
-export const linkSchema = z.object({
+const linkObject = z.object({
   v: z.literal(1),
   o: overlaySchema,
   mode: z.enum(LINK_MODES),
-  /** Twitch channel to read chat events from (mode "twitch" only). */
-  channel: z
-    .string()
-    .refine((c) => c === '' || validChannel(c))
-    .default(''),
+  /** Twitch channel (mode "twitch") or TikTok user name (mode "helper"). */
+  channel: z.string().max(40).default(''),
   /** The rules, commands and wheel the overlay runs on its own (mode "twitch" and "demo"). */
   saved: z.object({ rules: ruleListSchema, commands: commandListSchema, wheel: wheelSchema }).optional(),
+});
+export const linkSchema = linkObject.superRefine((l, ctx) => {
+  const ok =
+    l.mode === 'twitch'
+      ? l.channel === '' || validChannel(l.channel)
+      : l.mode === 'helper'
+        ? validTikTok(l.channel)
+        : l.channel === '';
+  if (!ok)
+    ctx.addIssue({ code: 'custom', path: ['channel'], message: 'The channel does not fit this link type' });
 });
 export type OverlayLink = z.infer<typeof linkSchema>;
 

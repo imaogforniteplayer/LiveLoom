@@ -249,6 +249,68 @@
     translate: 0 60px;
   }
 }
+@keyframes ov-bounce {
+  0% {
+    opacity: 0;
+    translate: 0 -80px;
+  }
+  55% {
+    opacity: 1;
+    translate: 0 14px;
+  }
+  75% {
+    translate: 0 -8px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+@keyframes ov-zoom {
+  from {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+@keyframes ov-glow {
+  from {
+    opacity: 0;
+    filter: brightness(3) blur(6px);
+  }
+}
+@keyframes ov-rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.96;
+  }
+}
+@keyframes ov-coin {
+  from {
+    opacity: 1;
+    translate: 0 -260px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes ov-spark {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    translate: var(--dx) var(--dy);
+    scale: 0.4;
+  }
+}
+@keyframes ov-live {
+  50% {
+    opacity: 0.35;
+  }
+}
 @keyframes ov-ticker {
   from {
     translate: 100% 0;

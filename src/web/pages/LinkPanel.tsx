@@ -3,10 +3,12 @@ import type { StoredOverlay } from '../../core/overlays/schema.ts';
 import { post, recall, remember, say, type Snapshot } from '../lib.ts';
 import { copy, Select, Text } from '../ui.tsx';
 
-type Mode = 'twitch' | 'studio' | 'demo';
+type Mode = 'twitch' | 'helper' | 'studio' | 'demo';
 const MODE_TEXT: Record<Mode, string> = {
   twitch:
     'The link reads this channel’s public chat on its own: chat, cheers, subscriptions, gifts and raids. No sign-in, and nothing needs to stay open. Follows are not available this way, because Twitch only sends them to a signed-in app. Your rules, commands and wheel are copied into the link when you create it.',
+  helper:
+    'The link reads a TikTok LIVE through LiveLoom Helper, a small program you run on your own computer while you stream. It is an unofficial connection that reads TikTok’s own live feed, TikTok has no public feed for this, and it can stop working whenever TikTok changes. The helper has to be running on the computer that shows the overlay. Not yet tested against a real TikTok LIVE.',
   studio:
     'The link shows what this LiveLoom tab sees (every event, game and alert), and updates the moment you edit the design. Browsers keep each app’s data separate, so it only works in a window of this same browser on this computer, not inside OBS’s own Browser Source. Open it and capture that window.',
   demo: 'The link plays sample events so you can check how the design looks. It never shows real viewers.',
@@ -18,13 +20,15 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
   const [channel, setChannel] = useState(() =>
     recall('liveloom.channel', state.integrations.twitch.login ?? ''),
   );
+  const [tiktok, setTikTok] = useState(() => recall('liveloom.tiktok', state.integrations.tiktok.username));
   const [made, setMade] = useState<{ url: string; length: number } | null>(null);
   const create = async () => {
     remember('liveloom.linkMode', mode);
     if (mode === 'twitch') remember('liveloom.channel', channel);
+    if (mode === 'helper') remember('liveloom.tiktok', tiktok);
     const r = await post<{ url: string; length: number }>(`/api/overlays/${o.id}/link`, {
       mode,
-      channel,
+      channel: mode === 'helper' ? tiktok : channel,
     });
     if (r) setMade(r);
   };
@@ -40,6 +44,7 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
           }}
           options={[
             ['twitch', 'A Twitch channel (works anywhere)'],
+            ['helper', 'A TikTok LIVE (needs LiveLoom Helper)'],
             ['studio', 'This LiveLoom tab (same browser only)'],
             ['demo', 'Sample events (to check the look)'],
           ]}
@@ -52,6 +57,18 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
             placeholder="yourchannel"
             onChange={(v) => {
               setChannel(v);
+              setMade(null);
+            }}
+          />
+        )}
+        {mode === 'helper' && (
+          <Text
+            label="TikTok user name"
+            value={tiktok}
+            maxLength={25}
+            placeholder="yourname"
+            onChange={(v) => {
+              setTikTok(v);
               setMade(null);
             }}
           />
@@ -91,13 +108,13 @@ export function LinkPanel({ o, state }: { o: StoredOverlay; state: Snapshot }) {
               {o.width}×{o.height}. It has not been tried inside every app.
             </li>
             <li>
-              The design is stored inside the link.{' '}
-              {mode === 'studio'
-                ? 'Edits show up live.'
-                : 'After you edit the design, create the link again.'}
+              {state.account.mode === 'cloud'
+                ? 'The design stays in your account and the link only points to it. Changes you save show up in the link within about 15 seconds, so you never need to replace the link.'
+                : `The design is stored inside the link. ${mode === 'studio' ? 'Edits show up live.' : 'After you edit the design, create the link again.'}`}
             </li>
             <li>
-              The link holds no password, token or webhook address, so it is safe to paste into other apps.
+              Anyone with the link can see this one overlay, so do not post it publicly. It holds no password,
+              sign-in token or webhook address.
             </li>
             {made.length > 100_000 && (
               <li className="text-danger">

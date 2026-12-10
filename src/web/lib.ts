@@ -13,6 +13,7 @@ import type { Challenge } from '../core/games/challenges.ts';
 import type { Redemption, Reward } from '../core/games/rewards.ts';
 import type { GearItem } from '../core/gear.ts';
 import type { ObsStatus } from './local/obsBrowser.ts';
+import type { HelperStatus } from './local/helper.ts';
 import type { TwitchStatus } from '../server/integrations/twitch.ts';
 import { local } from './local/backend.ts';
 
@@ -32,6 +33,22 @@ export interface Snapshot extends LiveData {
   commands: Command[];
   replies: Reply[];
   overlays: StoredOverlay[];
+  account:
+    | { mode: 'local' }
+    | {
+        mode: 'cloud';
+        state: 'loading' | 'ready' | 'error';
+        error: string;
+        email: string;
+        providers: string[];
+        level: {
+          level: 'basic' | 'connected';
+          overlays: number;
+          overlayLimit: number;
+          ruleLimit: number;
+          customCss: boolean;
+        };
+      };
   simulating: boolean;
   leaderboard: Record<'demo' | 'live', { name: string; balance: number; level: number }[]>;
   standings: Record<'demo' | 'live', Standing[]>;
@@ -68,6 +85,7 @@ export interface Snapshot extends LiveData {
     destinations: { id: string; kind: 'discord' | 'webhook'; name: string; host: string }[];
     obs: ObsStatus & { config: { host: string; port: number; auto: boolean; hasPassword: boolean } | null };
     twitch: TwitchStatus & { clientId: string };
+    tiktok: HelperStatus;
     activity: { at: number; kind: string; target: string; ok: boolean; error?: string }[];
   };
 }

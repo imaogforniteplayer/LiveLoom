@@ -1,6 +1,6 @@
 {
   "name": "liveloom",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "LiveLoom - Everything Behind Your Stream.",
   "type": "module",
@@ -17,7 +17,8 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,mjs}\"",
     "test": "node --import tsx --test tests/unit/*.test.ts",
     "test:db": "bash tests/db/run.sh",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test:accounts": "node --import tsx tests/e2e/accounts.mjs"
   },
   "dependencies": {
     "react": "19.2.8",

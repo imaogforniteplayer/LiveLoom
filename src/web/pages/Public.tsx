@@ -1,3 +1,4 @@
+import { cloudConfig } from '../cloud/client.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LuArrowRight, LuCheck, LuClock } from 'react-icons/lu';
 import {
@@ -213,7 +214,9 @@ function OverlayPreview() {
 
 const NOW_WORKING = __STATIC__
   ? [
-      'Runs in your browser: no install, no account, no server',
+      cloudConfig()
+        ? 'Accounts keep your overlays and rules, with one link per overlay. Connect Twitch, YouTube or TikTok for higher limits and custom styling'
+        : 'Runs in your browser: no install, no account, no server',
       'Overlays as links you paste into OBS or any app that shows a web link',
       'Demo events through one universal engine',
       'Automation rules with cooldowns, tests and history',
@@ -221,6 +224,8 @@ const NOW_WORKING = __STATIC__
       'Wheel, giveaway, subathon, likeathon, Points Drop and challenges',
       'Viewer points, levels and a reward store (kept in your browser)',
       'Twitch chat reading with no sign-in, tested against a simulated Twitch chat',
+      'TikTok LIVE through LiveLoom Helper on your own computer: unofficial, tested against a simulated stream only',
+      'Gift feed, gift counter, coin jar, fireworks, goals, top gifters and likers, viewer count and camera frames, all with editable wording, looks, gradients and custom CSS',
       'OBS scene switching, Discord and webhook actions for live events',
       'Session and daily history with CSV export',
     ]
@@ -236,10 +241,11 @@ const NOW_WORKING = __STATIC__
       'Session and daily history with CSV export',
     ];
 const NOT_YET = [
-  'Live connections for TikTok, YouTube, Kick and others',
+  'Official live connections for TikTok, YouTube, Kick and others (TikTok works only through the unofficial helper)',
   'A test of the Twitch connection with a real channel',
+  ...(cloudConfig() ? ['A test of Twitch, Google and TikTok sign-in with the real apps'] : []),
   ...(__STATIC__ ? ['Twitch follows and chat replies (they need a signed-in app)'] : []),
-  'Accounts and cloud sync',
+  ...(cloudConfig() ? [] : ['Accounts and cloud sync']),
   'A marketplace with purchases or creator payouts',
   'Paid plans and billing',
 ];
@@ -247,13 +253,15 @@ const FAQ = [
   [
     'Does LiveLoom connect to my channel today?',
     __STATIC__
-      ? 'For Twitch, yes: LiveLoom can read a channel’s public chat (chat, cheers, subscriptions, gifts, raids) with no sign-in. That has only been tested against a simulated Twitch chat so far, so treat it as a first trial. Follows are not available this way. Other platforms run on demo events only.'
+      ? 'For Twitch, yes: LiveLoom can read a channel’s public chat (chat, cheers, subscriptions, gifts, raids) with no sign-in. For TikTok, LiveLoom Helper (a program you run on your own computer) can read your LIVE: that is unofficial and may stop working. Both have only been tested against simulated streams, so treat them as a first trial. Other platforms run on demo events only.'
       : 'For Twitch, yes: you can sign in and receive live events. That connection has only been tested against a simulated Twitch so far, so treat it as a first trial. Other platforms run on demo events only.',
   ],
   [
     'Do I need an account?',
     __STATIC__
-      ? 'No. LiveLoom runs in your browser and keeps your settings in that browser, so another browser or device starts fresh. Download a backup from Settings to keep a copy as a file.'
+      ? cloudConfig()
+        ? 'Yes, to make overlays and links. An account (email, or Twitch, YouTube or TikTok sign-in) keeps your overlays and rules so they follow you to another browser. Signing in on the platform’s own page means LiveLoom never sees that password, and connected accounts get more overlays and rules. Everything runs in your browser tabs, so you keep one open while you stream.'
+        : 'No. LiveLoom runs in your browser and keeps your settings in that browser, so another browser or device starts fresh. Download a backup from Settings to keep a copy as a file.'
       : 'No. The app runs on your own computer and stores its settings there.',
   ],
   [
@@ -368,6 +376,8 @@ const IMPLEMENTED = {
   normalizer: 'Demo events; data translator written',
   connector:
     'Official sign-in and live events are built and tested against a simulated service. Not yet tested with a real channel',
+  unofficial:
+    'An unofficial connection through LiveLoom Helper on your own computer, tested against a simulated stream only. Not an approved TikTok integration',
   none: 'Not supported',
 };
 
