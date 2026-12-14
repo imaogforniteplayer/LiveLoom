@@ -6,6 +6,7 @@ import { overlaySchema } from '../../core/overlays/schema.ts';
 import { sharedCloud } from '../cloud/client.ts';
 import { Runtime, defaultSaved, type Effect } from '../../core/runtime.ts';
 import { demoEvent } from '../../core/events/simulator.ts';
+import { giveawayView } from '../../core/games/giveaway.ts';
 import { TwitchWatcher } from '../local/twitchWatch.ts';
 import { HelperClient } from '../local/helper.ts';
 import { BRIDGE } from '../local/backend.ts';
@@ -24,6 +25,7 @@ const liveOf = (r: Runtime): LiveData => ({
   likeathon: r.state.likeathon,
   wheel: r.state.wheel,
   lastSpin: r.lastSpin,
+  raffle: giveawayView(r.state.giveaway),
   now: Date.now(),
 });
 const DEMO_ROTATION = [
@@ -39,8 +41,11 @@ const DEMO_ROTATION = [
   'subscription',
   'gift',
 ] as const;
+/** Demo chat votes, so polls and team battles show something moving. */
+const VOTE_WORDS = ['1', '!red', '2', '!blue', '1', '3', '!red', '2'];
 const demoStep = (n: number) => {
   const type = DEMO_ROTATION[n % DEMO_ROTATION.length]!;
+  if (type === 'comment') return { type, message: VOTE_WORDS[n % VOTE_WORDS.length] };
   return type === 'viewer_count' ? { type, count: 120 + (n % 40) * 3 } : { type };
 };
 const inObs = () => 'obsstudio' in window;

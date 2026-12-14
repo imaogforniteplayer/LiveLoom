@@ -7,6 +7,7 @@
 import { z, ZodError } from 'zod';
 import { Runtime, defaultSaved, gameActionSchema, type Effect, type Saved } from '../../core/runtime.ts';
 import { demoEvent } from '../../core/events/simulator.ts';
+import { giveawayView } from '../../core/games/giveaway.ts';
 import { eventTypeSchema, platformSchema, universalEventSchema } from '../../core/events/schema.ts';
 import { overlaySchema, type StoredOverlay } from '../../core/overlays/schema.ts';
 import { createElement, fromTemplate, TEMPLATES, type TemplateId } from '../../core/overlays/templates.ts';
@@ -413,6 +414,7 @@ export class LocalBackend {
       likeathon: r.state.likeathon,
       wheel: r.state.wheel,
       lastSpin: r.lastSpin,
+      raffle: giveawayView(r.state.giveaway),
       now: Date.now(),
     };
   }

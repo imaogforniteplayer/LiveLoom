@@ -13,5 +13,12 @@ export const FORMAT_HELP: Partial<Record<string, { fallback: string; names: stri
   giftcounter: { fallback: '{count}', names: ['count', 'unit'] },
   viewers: { fallback: '{count}', names: ['count'] },
   counter: { fallback: '{count}', names: ['count'] },
+  topgift: {
+    fallback: '{user}: {gift} x{count}',
+    names: ['user', 'gift', 'count', 'amount', 'unit'],
+  },
+  topstreak: { fallback: '{user}: {count}x {gift}', names: ['user', 'gift', 'count'] },
+  ring: { fallback: '{percent}', names: ['count', 'target', 'percent', 'left'] },
+  bossbar: { fallback: 'HP {hp} / {max}', names: ['hp', 'max', 'round', 'percent'] },
   coinjar: { fallback: '{count} / {target}', names: ['count', 'target', 'percent', 'unit'] },
 };

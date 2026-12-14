@@ -23,6 +23,30 @@ export const ELEMENT_KINDS = [
   'coinjar',
   'fireworks',
   'frame',
+  'emojirain',
+  'topgift',
+  'topstreak',
+  'podium',
+  'ring',
+  'battle',
+  'auction',
+  'throne',
+  'poll',
+  'bossbar',
+  'socials',
+  'lastlist',
+  'eventlog',
+  'stopwatch',
+  'clock',
+  'metrics',
+  'hype',
+  'quiz',
+  'plinko',
+  'giveaway',
+  'scene',
+  'nowplaying',
+  'scoreboard',
+  'spotlight',
 ] as const;
 export const FONTS = ['System', 'Rounded', 'Serif', 'Mono', 'Display'] as const;
 export const ANIMATIONS = ['none', 'fade', 'pop', 'slide', 'bounce', 'zoom', 'glow'] as const;
@@ -85,7 +109,11 @@ export const elementSchema = z.object({
     source: z.enum(['demo', 'live']),
     /** Wording with {placeholders}, filled in when the overlay draws. Empty means the built-in wording. */
     format: z.string().max(200).optional(),
-    board: z.enum(['gifters', 'likers']).optional(),
+    board: z.enum(['gifters', 'likers', 'chatters']).optional(),
+    /** Which design of this piece to draw. Unknown or missing means the first design of its kind. */
+    design: z.string().max(24).optional(),
+    /** One entry per line, "Label | chat word". Used by polls, battles and the socials card. */
+    lines: z.string().max(500).optional(),
     /** Gift value shown by the counter, coin jar and fireworks. */
     unit: z.string().max(20).optional(),
   }),

@@ -22,6 +22,66 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   coinjar: { label: 'Coin jar', w: 380, h: 480, text: 'Coin jar' },
   fireworks: { label: 'Fireworks', w: 900, h: 640, text: '' },
   frame: { label: 'Camera frame', w: 640, h: 360, text: '' },
+  emojirain: { label: 'Emoji rain', w: 700, h: 900, text: '❤️🎁⭐' },
+  topgift: { label: 'Top gift', w: 520, h: 130, text: 'Biggest gift' },
+  topstreak: { label: 'Top streak', w: 520, h: 130, text: 'Biggest combo' },
+  podium: { label: 'Top 3 podium', w: 520, h: 380, text: 'Top supporters' },
+  ring: { label: 'Goal ring', w: 300, h: 300, text: 'Like goal' },
+  battle: { label: 'Team battle', w: 860, h: 170, text: 'vs' },
+  auction: { label: 'Gift auction', w: 460, h: 250, text: 'Gift auction' },
+  throne: { label: 'King of the throne', w: 420, h: 220, text: 'King of the throne' },
+  poll: { label: 'Chat poll', w: 520, h: 330, text: 'Vote in chat' },
+  bossbar: { label: 'Boss HP bar', w: 760, h: 130, text: 'The Boss' },
+  socials: { label: 'Socials card', w: 440, h: 230, text: 'Find me' },
+  lastlist: { label: 'Latest list', w: 420, h: 330, text: 'Latest followers' },
+  eventlog: { label: 'Event log', w: 560, h: 420, text: 'Activity' },
+  stopwatch: { label: 'Stream timer', w: 460, h: 190, text: 'Live for' },
+  clock: { label: 'Clock', w: 460, h: 190, text: 'Local time' },
+  metrics: { label: 'Stream stats', w: 620, h: 280, text: 'Stream stats' },
+  hype: { label: 'Hype meter', w: 640, h: 120, text: 'Hype' },
+  quiz: { label: 'Chat quiz', w: 560, h: 380, text: 'Which city is the capital of France?' },
+  plinko: { label: 'Plinko', w: 420, h: 560, text: 'Plinko' },
+  giveaway: { label: 'Giveaway', w: 520, h: 190, text: 'Giveaway' },
+  scene: { label: 'Scene card', w: 900, h: 300, text: 'Starting soon' },
+  nowplaying: { label: 'Now playing', w: 560, h: 130, text: 'Now playing' },
+  scoreboard: { label: 'Scoreboard', w: 440, h: 300, text: 'Scoreboard' },
+  spotlight: { label: 'New viewer spotlight', w: 560, h: 190, text: 'New follower' },
+};
+
+const DEFAULT_LINES: Partial<Record<ElementKind, string>> = {
+  poll: 'Pizza | 1\nTacos | 2\nSushi | 3',
+  battle: 'Red team | !red\nBlue team | !blue',
+  socials: 'TikTok | @yourname\nTwitch | yourname\nYouTube | @yourname',
+  quiz: 'Paris | 1\nRome | 2\nMadrid | 3',
+  scoreboard: 'Wins | wins\nLosses | losses',
+  nowplaying: 'Song title | Artist',
+  scene: 'We begin in a few minutes\nThanks for waiting',
+};
+
+const FONT_SIZE: Partial<Record<ElementKind, number>> = {
+  chat: 26,
+  leaderboard: 26,
+  giftfeed: 24,
+  text: 64,
+  poll: 26,
+  podium: 26,
+  socials: 28,
+  auction: 28,
+  topgift: 30,
+  topstreak: 30,
+  throne: 40,
+  emojirain: 56,
+  quiz: 26,
+  eventlog: 24,
+  lastlist: 28,
+  metrics: 26,
+  scene: 40,
+  nowplaying: 32,
+  scoreboard: 30,
+  hype: 30,
+  giveaway: 34,
+  spotlight: 40,
+  plinko: 28,
 };
 
 export function createElement(
@@ -38,7 +98,10 @@ export function createElement(
     kind === 'video' ||
     kind === 'wheel' ||
     kind === 'fireworks' ||
-    kind === 'frame';
+    kind === 'frame' ||
+    kind === 'emojirain' ||
+    kind === 'scene' ||
+    kind === 'plinko';
   return {
     id,
     kind,
@@ -58,8 +121,7 @@ export function createElement(
       borderWidth: kind === 'frame' ? 10 : kind === 'alert' ? 3 : bare ? 0 : 2,
       radius: 18,
       fontFamily: 'System',
-      fontSize:
-        kind === 'chat' || kind === 'leaderboard' ? 26 : kind === 'giftfeed' ? 24 : kind === 'text' ? 64 : 34,
+      fontSize: FONT_SIZE[kind] ?? 34,
       animation: kind === 'alert' ? 'pop' : 'none',
       ...(bare ? {} : { glow: '#8b5cf666', glowBlur: 22 }),
       ...(kind === 'frame' ? { gradient: { from: '#8b5cf6', to: '#22d3ee', angle: 135 } } : {}),
@@ -74,6 +136,18 @@ export function createElement(
       seconds: 300,
       limit: kind === 'chat' ? 8 : 5,
       source: 'demo',
+      ...(DEFAULT_LINES[kind] ? { lines: DEFAULT_LINES[kind] } : {}),
+      ...(kind === 'emojirain' ? { metric: 'likes' as const } : {}),
+      ...(kind === 'ring' ? { metric: 'likes' as const, target: 1000 } : {}),
+      ...(kind === 'bossbar' ? { metric: 'likes' as const, target: 500 } : {}),
+      ...(kind === 'battle' ? { board: 'gifters' as const } : {}),
+      ...(kind === 'podium' || kind === 'throne' ? { board: 'gifters' as const } : {}),
+      ...(kind === 'auction' ? { seconds: 120 } : {}),
+      ...(kind === 'quiz' ? { seconds: 45, unit: '1' } : {}),
+      ...(kind === 'spotlight' ? { seconds: 8, recent: 'follow' as const } : {}),
+      ...(kind === 'lastlist' ? { recent: 'follow' as const, limit: 6 } : {}),
+      ...(kind === 'eventlog' ? { limit: 8 } : {}),
+      ...(kind === 'plinko' ? { metric: 'gifts' as const } : {}),
     },
   };
 }
@@ -88,6 +162,10 @@ export const TEMPLATES = [
   { id: 'gifts', name: 'Gifts and fireworks', width: 1920, height: 1080 },
   { id: 'supporters', name: 'Top supporters', width: 1920, height: 1080 },
   { id: 'camera', name: 'Camera frame and counters', width: 1920, height: 1080 },
+  { id: 'arcade', name: 'Boss fight, battle and poll', width: 1920, height: 1080 },
+  { id: 'engage', name: 'Throne, auction and gift stars', width: 1920, height: 1080 },
+  { id: 'stats', name: 'Stream stats and activity', width: 1920, height: 1080 },
+  { id: 'games', name: 'Quiz, plinko and giveaway', width: 1920, height: 1080 },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -144,6 +222,39 @@ const LAYOUTS: Record<TemplateId, Spec[]> = {
     ['goal', 60, 600, { metric: 'likes', text: 'Like goal', target: 1000 }, undefined, [640, 120]],
     ['goal', 60, 750, { metric: 'follows', text: 'Follow goal', target: 100 }, undefined, [640, 120]],
     ['goal', 60, 900, { metric: 'shares', text: 'Share goal', target: 50 }, undefined, [640, 120]],
+  ],
+  arcade: [
+    ['bossbar', 560, 40],
+    ['battle', 530, 190],
+    ['poll', 60, 420],
+    ['ring', 1560, 60, { metric: 'likes', text: 'Like goal', target: 1000 }],
+    ['ring', 1560, 400, { metric: 'follows', text: 'Follow goal', target: 100 }],
+  ],
+  engage: [
+    ['emojirain', 1180, 60, { metric: 'likes', text: '❤️✨' }],
+    ['throne', 60, 60],
+    ['auction', 60, 320],
+    ['topgift', 60, 610],
+    ['topstreak', 60, 770],
+    ['podium', 1380, 560],
+    ['socials', 640, 800],
+  ],
+  stats: [
+    ['metrics', 40, 40],
+    ['stopwatch', 40, 350],
+    ['hype', 40, 570],
+    ['eventlog', 1340, 40],
+    ['lastlist', 1340, 500, { recent: 'follow', text: 'Latest followers' }],
+    ['lastlist', 920, 500, { recent: 'gift', text: 'Latest gifters' }],
+    ['spotlight', 680, 60],
+    ['nowplaying', 40, 900],
+  ],
+  games: [
+    ['quiz', 40, 40],
+    ['plinko', 660, 40],
+    ['giveaway', 1180, 40],
+    ['scoreboard', 1180, 280],
+    ['scene', 480, 800, { text: 'Be right back' }],
   ],
 };
 

@@ -13,6 +13,7 @@ import type { Challenge } from '../core/games/challenges.ts';
 import type { Redemption, Reward } from '../core/games/rewards.ts';
 import type { GearItem } from '../core/gear.ts';
 import type { ObsStatus } from './local/obsBrowser.ts';
+import type { GiveawayView } from '../core/games/giveaway.ts';
 import type { HelperStatus } from './local/helper.ts';
 import type { TwitchStatus } from '../server/integrations/twitch.ts';
 import { local } from './local/backend.ts';
@@ -24,6 +25,8 @@ export interface LiveData {
   likeathon: Runtime['state']['likeathon'];
   wheel: Runtime['state']['wheel'];
   lastSpin: Runtime['lastSpin'];
+  /** Display-only view of the giveaway: open or not, how many entered, the latest winner. */
+  raffle: GiveawayView;
   now: number;
 }
 export interface Snapshot extends LiveData {

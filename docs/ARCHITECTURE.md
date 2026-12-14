@@ -2,10 +2,20 @@
 
 **Browser version (the main one, `docs/`).** `src/web/local/backend.ts` answers the same requests as the
 Node server, inside the page, using `src/core` and browser storage. Overlay links (`src/core/overlays/link.ts`)
-hold the whole design after the `#`; `overlay.html` draws it and gets events from a Twitch chat reader
-(`src/web/local/twitchWatch.ts`), from the Studio tab over a BroadcastChannel, or from the demo
-simulator. OBS (`obsBrowser.ts`) and Discord are called directly from the page. No server, no secrets in
-the repository, no accounts. The diagram below is the desktop copy.
+hold the whole design after the `#` when no account is set up. With accounts (`public/config.js` names a
+Supabase project), a link holds only the overlay id and a secret key; `overlay.html` reads the design
+through the `get_overlay` function (the key is stored as a hash) and re-reads it every 15 seconds.
+`overlay.html` gets events from a Twitch chat reader (`src/web/local/twitchWatch.ts`), from LiveLoom
+Helper on the streamer's PC (`src/web/local/helper.ts`, TikTok, unofficial), from the Studio tab over a
+BroadcastChannel, or from the demo simulator. Everything runs in the streamer's open browser tab, so
+hosting costs nothing. OBS (`obsBrowser.ts`) and Discord are called directly from the page.
+
+Accounts (`src/web/cloud/`): a small fetch client for Supabase Auth (email, and OAuth with PKCE for
+Twitch, Google and an optional custom TikTok provider) and PostgREST, without supabase-js. Account level
+(basic or connected) and its limits are enforced in Postgres (`supabase/migrations/0002_*`), so a browser
+cannot skip them. Only the public anon key is in the page; no secret key is ever shipped. No streaming
+account password is ever collected: sign-in happens on each platform's own page. The diagram below is
+the desktop copy.
 
 ```
 platform payload ─ adapters ─┐

@@ -9,6 +9,7 @@ export interface Preset {
   /** Text colour for pieces with no box (headlines, fireworks labels). */
   text: Partial<Style>;
 }
+const clearGlowKeep = { gradient: undefined, backdropBlur: undefined } as const;
 const clearGlow = {
   glow: undefined,
   glowBlur: undefined,
@@ -126,8 +127,128 @@ export const PRESETS: Preset[] = [
     },
     text: { color: '#e5e7eb', fontWeight: 700, textGlow: undefined, textGlowBlur: undefined },
   },
+  {
+    id: 'sunset',
+    name: 'Sunset',
+    box: {
+      color: '#fff7ed',
+      background: '#3b0d2ee6',
+      borderColor: '#fb923c',
+      borderWidth: 3,
+      radius: 20,
+      glow: '#f97316',
+      glowBlur: 22,
+      accent: '#fb923c',
+      accent2: '#f43f5e',
+      fontWeight: 800,
+      ...clearGlowKeep,
+    },
+    text: { color: '#ffedd5', fontWeight: 900, textGlow: '#f97316', textGlowBlur: 14 },
+  },
+  {
+    id: 'ocean',
+    name: 'Ocean',
+    box: {
+      color: '#ecfeff',
+      background: '#082f49e6',
+      borderColor: '#22d3ee',
+      borderWidth: 2,
+      radius: 18,
+      glow: '#06b6d4',
+      glowBlur: 20,
+      accent: '#22d3ee',
+      accent2: '#3b82f6',
+      fontWeight: 700,
+      ...clearGlowKeep,
+    },
+    text: { color: '#cffafe', fontWeight: 800, textGlow: '#06b6d4', textGlowBlur: 12 },
+  },
+  {
+    id: 'forest',
+    name: 'Forest',
+    box: {
+      color: '#f0fdf4',
+      background: '#052e16e6',
+      borderColor: '#4ade80',
+      borderWidth: 2,
+      radius: 14,
+      accent: '#4ade80',
+      accent2: '#a3e635',
+      fontWeight: 700,
+      ...clearGlow,
+    },
+    text: { color: '#dcfce7', fontWeight: 800, textGlow: undefined, textGlowBlur: undefined },
+  },
+  {
+    id: 'candy',
+    name: 'Candy',
+    box: {
+      color: '#4a044e',
+      background: '#fdf4ffee',
+      borderColor: '#e879f9',
+      borderWidth: 4,
+      radius: 30,
+      accent: '#ec4899',
+      accent2: '#8b5cf6',
+      fontFamily: 'Rounded',
+      fontWeight: 800,
+      ...clearGlow,
+    },
+    text: { color: '#fdf4ff', fontFamily: 'Rounded', fontWeight: 900, textGlow: '#ec4899', textGlowBlur: 12 },
+  },
+  {
+    id: 'arcade',
+    name: 'Retro arcade',
+    box: {
+      color: '#fef08a',
+      background: '#111827f2',
+      borderColor: '#facc15',
+      borderWidth: 4,
+      radius: 0,
+      accent: '#facc15',
+      accent2: '#ef4444',
+      fontFamily: 'Mono',
+      fontWeight: 800,
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+      ...clearGlow,
+    },
+    text: {
+      color: '#fef08a',
+      fontFamily: 'Mono',
+      fontWeight: 900,
+      textGlow: undefined,
+      textGlowBlur: undefined,
+    },
+  },
+  {
+    id: 'mono',
+    name: 'Black and white',
+    box: {
+      color: '#ffffff',
+      background: '#000000e6',
+      borderColor: '#ffffff',
+      borderWidth: 2,
+      radius: 8,
+      accent: '#ffffff',
+      accent2: '#9ca3af',
+      fontWeight: 700,
+      ...clearGlow,
+    },
+    text: { color: '#ffffff', fontWeight: 800, textGlow: undefined, textGlowBlur: undefined },
+  },
 ];
-const BARE = new Set(['text', 'image', 'video', 'wheel', 'fireworks', 'frame']);
+const BARE = new Set([
+  'text',
+  'image',
+  'video',
+  'wheel',
+  'fireworks',
+  'frame',
+  'emojirain',
+  'scene',
+  'plinko',
+]);
 
 /** The look applied to one element. Pieces without a box only take the text and accent colours. */
 export function applyPreset(el: OverlayElement, preset: Preset): OverlayElement['style'] {

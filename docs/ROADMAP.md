@@ -1,7 +1,10 @@
 # Where to resume
 
-0.3.0 moves the product into the browser (static site, in-page Studio, overlay links). It covers parts of phases 1 to 8 and 10, plus a first database migration. Accounts, billing, the
-marketplace business side and the admin dashboard are not started.
+0.3.0 moved the product into the browser (static site, in-page Studio, overlay links). 0.4.0 adds accounts
+on Supabase (email, Twitch, Google/YouTube, optional TikTok), overlays stored in the account with
+database-enforced limits, the LiveLoom Helper for TikTok LIVE, and overlay v2 (new elements, wording,
+looks, gradients, glow, custom CSS). Billing, the marketplace business side and the admin dashboard are
+not started.
 
 ## Next, in order
 
@@ -13,9 +16,11 @@ marketplace business side and the admin dashboard are not started.
    work, does a reconnect survive a real Twitch maintenance reconnect); OBS scene switching; a real
    Discord webhook.
 3. **Move to Next.js App Router.** Keep `src/core`; port `src/web` pages; replace `src/server`.
-4. **Supabase:** create a project, push migrations, add registration, sign-in, reset and verification,
-   then replace `Store` with repositories. Regenerate overlay tokens and store only their hashes. Move
-   integration secrets to encrypted columns or a secrets store, never plain JSON.
+4. **Supabase, finish the job:** migrations 0001 and 0002 are applied and sign-in works in code, but the
+   dashboard steps (redirect URL, manual linking, Twitch and Google apps, optional TikTok provider, email
+   settings) are the owner's, and the real flow has only been tested against a fake. Still to build:
+   password reset and email verification screens, account deletion, and moving integration secrets
+   to encrypted columns or a secrets store, never plain JSON.
 5. **Realtime service** for socket connections (long-running; not a serverless function). The Twitch
    and OBS connectors move there too.
 6. **More connectors:** YouTube (OAuth, live chat polling or streaming), Kick (webhooks need a public
@@ -25,8 +30,15 @@ marketplace business side and the admin dashboard are not started.
 
 ## Open questions
 
-- TikTok LIVE: no official events API was found. Decide whether an optional, clearly disclosed
-  unofficial connector is acceptable after a terms, licence and security review.
+- TikTok LIVE: no official events API was found. LiveLoom Helper (`helper/`) reads LIVE events through the
+  user-installed `tiktok-live-connector` and is labelled unofficial. It has only been tested against a
+  simulated stream. A terms, licence and security review is still open, as are TikTok app review for
+  TikTok sign-in and the field names the real library sends.
+- Overlays not built, seen in other tools' lists: Spotify and SoundCloud now playing and song requests
+  (they need those services' own sign-in, so "now playing" is typed by hand), 3D and themed packs, a
+  text-to-speech service, points leaderboard and reward shop overlays (they need extra live data), and
+  other mini-games beyond the simple plinko. TikFinity's own pages do not list their overlays, so full
+  parity with it cannot be checked.
 - Instagram, Facebook, X and LinkedIn capabilities need confirming against developer access.
 - Marketplace artwork: who makes it, and under which licence? The built-in library is drawn by code
   and has no third-party artwork.

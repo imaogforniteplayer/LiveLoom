@@ -384,6 +384,89 @@ await step(
 );
 
 await step(
+  'the new overlay pieces can be added, edited, and show chat votes, boss health and gift stars on a link',
+  async () => {
+    const { page, problems, ctx } = await open({ width: 1600, height: 1000 });
+    await page.goto(`${base}/docs/#/app/overlays`);
+    await page.getByRole('button', { name: /Boss fight, battle and poll/ }).click();
+    await page.getByRole('button', { name: 'Overlay link' }).first().waitFor({ timeout: 8000 });
+    // Edit the poll's choices; the canvas follows.
+    await page.locator('.layer').getByRole('button', { name: 'Chat poll' }).first().click();
+    await page.getByLabel(/Choices, one per line/).fill('Cats | 1\nDogs | 2');
+    await page.getByTestId('element').filter({ hasText: 'Dogs' }).first().waitFor({ timeout: 5000 });
+    // Every other new piece can be added from the toolbar without errors.
+    for (const label of [
+      'Emoji rain',
+      'Top gift',
+      'Top streak',
+      'Top 3 podium',
+      'Goal ring',
+      'Gift auction',
+      'King of the throne',
+      'Socials card',
+    ])
+      await page.getByRole('button', { name: `+ ${label}`, exact: true }).click();
+    await page.getByText('Saved', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Overlay link' }).first().click();
+    await page.getByLabel('Where the link gets its events').selectOption('demo');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const url = await page.getByLabel('Your overlay link').inputValue();
+    const { page: ov, problems: p2, ctx: c2 } = await open({ width: 1920, height: 1080 });
+    await ov.goto(url);
+    await ov.getByText('The Boss').first().waitFor({ timeout: 10000 });
+    await ov.getByText('Dogs').first().waitFor({ timeout: 5000 });
+    // Demo chat votes arrive, so the poll moves off 0 votes and the boss loses health.
+    await ov
+      .getByText(/^[1-9]\d* votes?\./)
+      .first()
+      .waitFor({ timeout: 20000 });
+    await ov
+      .getByText(/HP \d+ \/ 500/)
+      .first()
+      .waitFor();
+    assert.ok(
+      (await ov.getByText('Demo', { exact: true }).count()) > 0,
+      'demo data is labelled as demo on the new pieces',
+    );
+    assert.deepEqual([...problems, ...p2], [], JSON.stringify([...problems, ...p2]));
+    await c2.close();
+    await ctx.close();
+  },
+);
+
+await step(
+  'every piece has several designs: pick one in the editor and the overlay link uses it',
+  async () => {
+    const { page, problems, ctx } = await open({ width: 1600, height: 1000 });
+    await page.goto(`${base}/docs/#/app/overlays`);
+    await page.getByRole('button', { name: /Stream stats and activity/ }).click();
+    await page.getByRole('button', { name: 'Overlay link' }).first().waitFor({ timeout: 8000 });
+    await page.locator('.layer').getByRole('button', { name: 'Stream stats' }).first().click();
+    const tiles = page.getByRole('button', { name: 'Use the Tiles design', exact: true });
+    const line = page.getByRole('button', { name: 'Use the One line design', exact: true });
+    assert.equal(await tiles.getAttribute('aria-pressed'), 'true', 'the first design starts selected');
+    await line.click();
+    assert.equal(await line.getAttribute('aria-pressed'), 'true');
+    assert.equal(await tiles.getAttribute('aria-pressed'), 'false');
+    await page.getByText('Saved', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Overlay link' }).first().click();
+    await page.getByLabel('Where the link gets its events').selectOption('demo');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const url = await page.getByLabel('Your overlay link').inputValue();
+    const { page: ov, problems: p2, ctx: c2 } = await open({ width: 1920, height: 1080 });
+    await ov.goto(url);
+    await ov.getByText('Viewers', { exact: true }).first().waitFor({ timeout: 10000 });
+    assert.ok(
+      await ov.getByText('Comments', { exact: true }).count(),
+      'the one-line design shows every number',
+    );
+    assert.deepEqual([...problems, ...p2], [], JSON.stringify([...problems, ...p2]));
+    await c2.close();
+    await ctx.close();
+  },
+);
+
+await step(
   'TikTok through LiveLoom Helper: the Studio waits for the LIVE, then an overlay link shows its gifts',
   async () => {
     const conn = Object.assign(new EventEmitter(), {

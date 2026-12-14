@@ -325,3 +325,42 @@
     display: none;
   }
 }
+@keyframes ov-fall {
+  from {
+    opacity: 1;
+    translate: 0 -80px;
+  }
+  to {
+    opacity: 0;
+    translate: 0 var(--fall, 900px);
+  }
+}
+@keyframes ov-float {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 var(--rise, -900px);
+  }
+}
+@keyframes ov-eq {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes ov-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes ov-line {
+  from {
+    scale: 0 1;
+  }
+}

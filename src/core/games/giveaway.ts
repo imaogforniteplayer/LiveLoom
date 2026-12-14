@@ -25,6 +25,22 @@ export interface Giveaway {
   winners: Winner[];
 }
 
+/** What an overlay may show of a giveaway: whether it is open, how many entered, and the latest winner. */
+export interface GiveawayView {
+  open: boolean;
+  keyword: string;
+  entries: number;
+  winner: string | null;
+  source: 'demo' | 'live';
+}
+export const giveawayView = (g: Giveaway): GiveawayView => ({
+  open: g.open,
+  keyword: g.keyword,
+  entries: g.entries.length,
+  winner: g.winners[0]?.name ?? null,
+  source: g.source,
+});
+
 export const newGiveaway = (): Giveaway => ({
   open: false,
   keyword: '!enter',

@@ -194,6 +194,7 @@ function OverlayPreview() {
       likeathon: newLikeathon(),
       wheel: defaultSaved().wheel,
       lastSpin: null,
+      raffle: { open: false, keyword: '!enter', entries: 0, winner: null, source: 'demo' as const },
       now: Date.now(),
     };
   });
@@ -225,7 +226,7 @@ const NOW_WORKING = __STATIC__
       'Viewer points, levels and a reward store (kept in your browser)',
       'Twitch chat reading with no sign-in, tested against a simulated Twitch chat',
       'TikTok LIVE through LiveLoom Helper on your own computer: unofficial, tested against a simulated stream only',
-      'Gift feed, gift counter, coin jar, fireworks, goals, top gifters and likers, viewer count and camera frames, all with editable wording, looks, gradients and custom CSS',
+      'Gift feed, gift counter, coin jar, fireworks, emoji rain, goals and goal rings, top gifters and likers, podium, throne, auction, chat poll, team battle, boss HP bar, viewer count and camera frames, all with editable wording, looks, gradients and custom CSS',
       'OBS scene switching, Discord and webhook actions for live events',
       'Session and daily history with CSV export',
     ]

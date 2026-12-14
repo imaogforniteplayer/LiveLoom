@@ -25,6 +25,7 @@ import { createElement, WIDGETS } from '../../core/overlays/templates.ts';
 import { FORMAT_HELP } from '../../core/overlays/format.ts';
 import { checkCss, MAX_CSS } from '../../core/overlays/css.ts';
 import { applyPreset, PRESETS } from '../../core/overlays/presets.ts';
+import { applyDesign, DESIGNS, designId } from '../../core/overlays/designs.ts';
 import { commit, createHistory, redo, undo } from '../../core/overlays/history.ts';
 import { align, resize, snap } from '../../core/overlays/geometry.ts';
 import { effects, post, say, type Snapshot } from '../lib.ts';
@@ -616,6 +617,30 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   max={100}
                   onChange={(v) => update(el.id, { opacity: v / 100 })}
                 />
+                {DESIGNS[el.kind].length > 1 && (
+                  <Field label="Design" className="col-span-2">
+                    <span className="flex flex-wrap gap-1.5" role="group" aria-label="Design">
+                      {DESIGNS[el.kind].map((d) => {
+                        const on = designId(el.kind, el.props.design) === d.id;
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            className={`btn !min-h-8 text-xs ${on ? '!border-accent !bg-accent/20' : ''}`}
+                            aria-pressed={on}
+                            aria-label={`Use the ${d.name} design`}
+                            onClick={() => {
+                              const next = applyDesign(el, d.id);
+                              update(el.id, { props: next.props, style: next.style });
+                            }}
+                          >
+                            {d.name}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </Field>
+                )}
                 {[
                   'text',
                   'counter',
@@ -631,6 +656,30 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'viewers',
                   'coinjar',
                   'frame',
+                  'topgift',
+                  'topstreak',
+                  'podium',
+                  'ring',
+                  'battle',
+                  'auction',
+                  'throne',
+                  'poll',
+                  'bossbar',
+                  'socials',
+                  'emojirain',
+                  'lastlist',
+                  'eventlog',
+                  'stopwatch',
+                  'clock',
+                  'metrics',
+                  'hype',
+                  'quiz',
+                  'plinko',
+                  'giveaway',
+                  'scene',
+                  'nowplaying',
+                  'scoreboard',
+                  'spotlight',
                 ].includes(k!) && (
                   <Text
                     className="prop-text col-span-2"
@@ -690,6 +739,119 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                       the standard wording.
                     </p>
                   </div>
+                )}
+                {(k === 'poll' ||
+                  k === 'battle' ||
+                  k === 'socials' ||
+                  k === 'quiz' ||
+                  k === 'scoreboard' ||
+                  k === 'nowplaying' ||
+                  k === 'scene') && (
+                  <div className="col-span-2">
+                    <label className="field">
+                      <span>
+                        {k === 'poll' || k === 'quiz'
+                          ? 'Choices, one per line: Label | chat word'
+                          : k === 'battle'
+                            ? 'Two teams, one per line: Name | chat word'
+                            : k === 'scoreboard'
+                              ? 'One per line: Label | counter name'
+                              : k === 'nowplaying'
+                                ? 'Song | Artist (typed by you)'
+                                : k === 'scene'
+                                  ? 'Lines under the title'
+                                  : 'One per line: Place | your name'}
+                      </span>
+                      <textarea
+                        className="input prop-lines"
+                        rows={k === 'socials' ? 5 : 4}
+                        maxLength={500}
+                        value={el.props.lines ?? ''}
+                        onChange={(e) => props({ lines: e.target.value })}
+                      />
+                    </label>
+                    {(k === 'poll' || k === 'battle' || k === 'quiz') && (
+                      <p className="mt-1 text-xs text-muted">
+                        Viewers vote by typing the word in chat. Their latest word counts. Leave the word out
+                        and the line number is used.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {(k === 'emojirain' || k === 'ring' || k === 'bossbar') && (
+                  <Select
+                    label={
+                      k === 'emojirain' ? 'Rains on every new' : k === 'bossbar' ? 'Hits come from' : 'Counts'
+                    }
+                    value={el.props.metric === 'custom' ? 'likes' : el.props.metric}
+                    options={['likes', 'gifts', 'follows', 'shares', 'subscriptions', 'comments']}
+                    onChange={(v) => props({ metric: v as OverlayElement['props']['metric'] })}
+                  />
+                )}
+                {(k === 'ring' || k === 'bossbar') && (
+                  <Num
+                    label={k === 'bossbar' ? 'Health per round' : 'Target'}
+                    value={el.props.target}
+                    min={1}
+                    onChange={(target) => props({ target })}
+                  />
+                )}
+                {k === 'quiz' && (
+                  <Text
+                    label="Right answer (the chat word)"
+                    value={el.props.unit ?? ''}
+                    maxLength={15}
+                    onChange={(unit) => props({ unit })}
+                  />
+                )}
+                {k === 'clock' && (
+                  <Select
+                    label="Hours"
+                    value={el.props.unit === '12h' ? '12h' : '24h'}
+                    options={[
+                      ['24h', '24 hour'],
+                      ['12h', '12 hour'],
+                    ]}
+                    onChange={(unit) => props({ unit })}
+                  />
+                )}
+                {k === 'plinko' && (
+                  <Select
+                    label="A ball drops on every new"
+                    value={el.props.metric === 'custom' ? 'gifts' : el.props.metric}
+                    options={['gifts', 'likes', 'follows', 'shares', 'subscriptions', 'comments']}
+                    onChange={(v) => props({ metric: v as OverlayElement['props']['metric'] })}
+                  />
+                )}
+                {(k === 'quiz' || k === 'spotlight') && (
+                  <Num
+                    label={k === 'quiz' ? 'Seconds until the answer' : 'Seconds on screen'}
+                    value={el.props.seconds}
+                    min={1}
+                    max={3600}
+                    onChange={(seconds) => props({ seconds })}
+                  />
+                )}
+                {k === 'auction' && (
+                  <Num
+                    label="Seconds to bid"
+                    value={el.props.seconds}
+                    min={1}
+                    max={360000}
+                    onChange={(seconds) => props({ seconds })}
+                  />
+                )}
+                {(k === 'podium' || k === 'throne' || k === 'battle') && (
+                  <Select
+                    label={k === 'battle' ? 'Team score' : 'Ranks'}
+                    value={el.props.board ?? 'gifters'}
+                    options={[
+                      ['gifters', k === 'battle' ? 'Gifts by members' : 'Top gifters'],
+                      ['likers', k === 'battle' ? 'Likes by members' : 'Top likers'],
+                      ...(k === 'battle' ? [['chatters', 'Number of members'] as [string, string]] : []),
+                    ]}
+                    onChange={(v) => props({ board: v as 'gifters' | 'likers' | 'chatters' })}
+                  />
                 )}
                 {k === 'fireworks' && (
                   <Select
@@ -756,7 +918,7 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     onChange={(target) => props({ target })}
                   />
                 )}
-                {k === 'recent' && (
+                {(k === 'recent' || k === 'spotlight' || k === 'lastlist') && (
                   <Select
                     label="Shows latest"
                     value={el.props.recent}
@@ -771,7 +933,11 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     onChange={(v) => props({ recent: v as OverlayElement['props']['recent'] })}
                   />
                 )}
-                {(k === 'chat' || k === 'leaderboard' || k === 'giftfeed') && (
+                {(k === 'chat' ||
+                  k === 'leaderboard' ||
+                  k === 'giftfeed' ||
+                  k === 'lastlist' ||
+                  k === 'eventlog') && (
                   <Num
                     label="Rows"
                     value={el.props.limit}
@@ -801,6 +967,25 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'viewers',
                   'coinjar',
                   'fireworks',
+                  'topgift',
+                  'topstreak',
+                  'podium',
+                  'ring',
+                  'battle',
+                  'auction',
+                  'throne',
+                  'poll',
+                  'bossbar',
+                  'emojirain',
+                  'lastlist',
+                  'eventlog',
+                  'stopwatch',
+                  'metrics',
+                  'hype',
+                  'quiz',
+                  'plinko',
+                  'scoreboard',
+                  'spotlight',
                 ].includes(k!) && (
                   <Select
                     label="Data"

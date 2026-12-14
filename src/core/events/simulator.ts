@@ -29,6 +29,10 @@ const COMMENTS = [
   '!points',
   'what game is next?',
   '!discord',
+  '1',
+  '2',
+  '!red',
+  '!blue',
 ];
 const GIFTS = [
   { name: 'Demo Spark', value: 1 },

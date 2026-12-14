@@ -5,6 +5,7 @@ declare module 'react' {
     className?: string;
     [key: string]: any;
   }
+  export function createElement(type: any, props?: any, ...children: any[]): any;
   export function useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void];
   export function useEffect(effect: () => void | (() => void), deps?: unknown[]): void;
   export function useMemo<T>(factory: () => T, deps: unknown[]): T;

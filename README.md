@@ -26,8 +26,20 @@ tested against simulated servers, not real ones (see
   top likers, and "latest" for follows, gifters, sharers, likers and chatters. Every piece has editable text,
   wording with `{placeholders}`, fonts, weights, gradients, glow, frosted blur, accent colours, one-click
   looks, and (connected accounts) custom CSS. Three new templates: Gifts and fireworks, Top supporters,
-  Camera frame and counters. These imitate the kinds of overlays other tools offer; no other product's
+  Camera frame and counters. **Also added:** emoji rain, top gift, top streak (biggest combo), top 3
+  podium, goal ring, team battle, gift auction, king of the throne, chat poll, boss HP bar and a socials
+  card, plus two templates (Boss fight, battle and poll; Throne, auction and gift stars). Polls and battles
+  count each viewer's latest first chat word; auctions count gifts sent while the overlay is open. These imitate the kinds of overlays other tools offer; no other product's
   designs or assets are used.
+- **45 overlay pieces, each with several designs.** Newest 13: last-N lists, activity log, stopwatch, clock,
+  stats panel, hype meter, chat quiz, plinko, giveaway status, scene card (starting soon / be right back),
+  now playing (typed by hand), scoreboard and new-viewer spotlight. Every piece has 2 to 5 **designs**
+  (for example a goal can be a bar, segments, a slim line or a pill; a poll can be bars, columns or pills),
+  picked with one click in the editor and kept when you save. Six more whole-overlay looks (12 in all) and
+  two more templates (Stream stats and activity; Quiz, plinko and giveaway). Every piece's text, font,
+  colours, size and position stay editable, and connected accounts can add custom CSS. Not built: Spotify or
+  SoundCloud now playing and song requests (they need those services' sign-in), text-to-speech, 3D or
+  themed packs, a points shop; plinko is a simple visual and not a copy of any other tool's game.
 
 ## The website (the browser version)
 
