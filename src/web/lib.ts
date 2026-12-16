@@ -13,6 +13,7 @@ import type { Challenge } from '../core/games/challenges.ts';
 import type { Redemption, Reward } from '../core/games/rewards.ts';
 import type { GearItem } from '../core/gear.ts';
 import type { ObsStatus } from './local/obsBrowser.ts';
+import type { Shop, ShopView } from '../core/games/shop.ts';
 import type { GiveawayView } from '../core/games/giveaway.ts';
 import type { HelperStatus } from './local/helper.ts';
 import type { TwitchStatus } from '../server/integrations/twitch.ts';
@@ -27,10 +28,14 @@ export interface LiveData {
   lastSpin: Runtime['lastSpin'];
   /** Display-only view of the giveaway: open or not, how many entered, the latest winner. */
   raffle: GiveawayView;
+  /** Display-only view of the pretend item shop. */
+  shop: ShopView;
   now: number;
 }
 export interface Snapshot extends LiveData {
   giveaway: Runtime['state']['giveaway'];
+  /** The whole pretend shop, with friend requests, for the Studio panel. */
+  shopAdmin: Shop;
   rules: Rule[];
   executions: Execution[];
   commands: Command[];

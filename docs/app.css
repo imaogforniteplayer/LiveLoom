@@ -245,6 +245,9 @@
   .mx-auto {
     margin-inline: auto;
   }
+  .my-1 {
+    margin-block: var(--spacing);
+  }
   .mt-0\.5 {
     margin-top: calc(var(--spacing) * 0.5);
   }
@@ -371,6 +374,9 @@
   .min-h-0 {
     min-height: 0px;
   }
+  .min-h-5 {
+    min-height: calc(var(--spacing) * 5);
+  }
   .min-h-6 {
     min-height: calc(var(--spacing) * 6);
   }
@@ -433,6 +439,9 @@
   }
   .flex-1 {
     flex: 1;
+  }
+  .flex-\[3\] {
+    flex: 3;
   }
   .shrink-0 {
     flex-shrink: 0;
@@ -789,6 +798,12 @@
   }
   .capitalize {
     text-transform: capitalize;
+  }
+  .uppercase {
+    text-transform: uppercase;
+  }
+  .italic {
+    font-style: italic;
   }
   .tabular-nums {
     --tw-numeric-spacing: tabular-nums;

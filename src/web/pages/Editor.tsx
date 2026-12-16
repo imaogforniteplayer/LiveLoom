@@ -680,6 +680,8 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'nowplaying',
                   'scoreboard',
                   'spotlight',
+                  'itemshop',
+                  'friendreq',
                 ].includes(k!) && (
                   <Text
                     className="prop-text col-span-2"
@@ -794,6 +796,41 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     value={el.props.target}
                     min={1}
                     onChange={(target) => props({ target })}
+                  />
+                )}
+                {(k === 'itemshop' || k === 'friendreq') && (
+                  <p className="col-span-2 text-sm text-muted">
+                    This is a pretend shop. It is not connected to Fortnite or Epic Games, and nothing here
+                    sends a real gift, friend request or V-Bucks. Set the balance, items and friend requests
+                    in Games
+                    {'→'} Item shop, and use the Studio overlay link so the shop can change live.
+                  </p>
+                )}
+                {k === 'itemshop' && (
+                  <>
+                    <Num
+                      label="Items shown at once"
+                      value={el.props.limit}
+                      min={1}
+                      max={20}
+                      onChange={(limit) => props({ limit })}
+                    />
+                    <Text
+                      label="Note under the shop"
+                      value={el.props.unit ?? ''}
+                      maxLength={60}
+                      placeholder="Pretend shop"
+                      onChange={(unit) => props({ unit })}
+                    />
+                  </>
+                )}
+                {k === 'friendreq' && (
+                  <Num
+                    label="Requests shown"
+                    value={el.props.limit}
+                    min={1}
+                    max={12}
+                    onChange={(limit) => props({ limit })}
                   />
                 )}
                 {k === 'quiz' && (

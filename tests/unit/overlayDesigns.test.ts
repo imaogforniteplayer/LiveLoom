@@ -11,6 +11,7 @@ import { demoEvent } from '../../src/core/events/simulator.ts';
 import { universalEventSchema } from '../../src/core/events/schema.ts';
 import { newSubathon } from '../../src/core/games/timers.ts';
 import { newLikeathon } from '../../src/core/games/timers.ts';
+import { newShop, shopView } from '../../src/core/games/shop.ts';
 import { defaultSaved } from '../../src/core/runtime.ts';
 
 const stats = emptyStats();
@@ -39,6 +40,7 @@ const live = {
   wheel: defaultSaved().wheel,
   lastSpin: null,
   raffle: { open: true, keyword: '!enter', entries: 4, winner: null, source: 'demo' as const },
+  shop: shopView({ ...newShop(), balance: 2500, open: true }),
   now: Date.now(),
 };
 const stage = { width: 1920, height: 1080 };

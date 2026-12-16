@@ -1,3 +1,4 @@
+import { useShopFeed } from './shopFeed.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -82,6 +83,7 @@ function ThemeButton() {
 
 function AppShell({ path }: { path: string }) {
   const { state, up } = studio.use();
+  useShopFeed(state);
   const [open, setOpen] = useState(false);
   useEffect(() => startStudio(), []);
   useEffect(() => setOpen(false), [path]);

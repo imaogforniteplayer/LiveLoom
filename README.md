@@ -40,6 +40,15 @@ tested against simulated servers, not real ones (see
   colours, size and position stay editable, and connected accounts can add custom CSS. Not built: Spotify or
   SoundCloud now playing and song requests (they need those services' sign-in), text-to-speech, 3D or
   themed packs, a points shop; plinko is a simple visual and not a copy of any other tool's game.
+- **Pretend item shop (Fortnite-style).** An "Item shop" and a "Friend requests" piece, a template, and a
+  panel in Games. You set a pretend balance (add, remove or set), stock the shop by hand or copy today's
+  shop from an **unofficial community feed** (`fortnite-api.com`, not run by Epic Games; the call is made
+  by your browser only when you press the button or switch on 30-minute updates, and it was not tested
+  against the real service from here), and viewers type `!friend` and, once you accept them, `!gift 2`. It
+  is **not connected to Fortnite**: nothing sends a real gift, friend request or V-Bucks, and the pieces
+  say "Pretend shop" under them. The look follows common game conventions (rarity colours, tiles, a coin);
+  it does not copy Epic's logo, fonts or art, though pictures copied from the feed are Epic's. It needs the
+  Studio overlay link, because the shop's state lives in the Studio tab.
 
 ## The website (the browser version)
 

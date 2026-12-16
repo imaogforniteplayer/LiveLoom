@@ -47,6 +47,8 @@ export const ELEMENT_KINDS = [
   'nowplaying',
   'scoreboard',
   'spotlight',
+  'itemshop',
+  'friendreq',
 ] as const;
 export const FONTS = ['System', 'Rounded', 'Serif', 'Mono', 'Display'] as const;
 export const ANIMATIONS = ['none', 'fade', 'pop', 'slide', 'bounce', 'zoom', 'glow'] as const;
@@ -115,7 +117,7 @@ export const elementSchema = z.object({
     /** One entry per line, "Label | chat word". Used by polls, battles and the socials card. */
     lines: z.string().max(500).optional(),
     /** Gift value shown by the counter, coin jar and fireworks. */
-    unit: z.string().max(20).optional(),
+    unit: z.string().max(60).optional(),
   }),
 });
 export const overlaySchema = z.object({

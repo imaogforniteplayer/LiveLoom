@@ -17,6 +17,19 @@ import {
   type Likeathon,
   type Subathon,
 } from './games/timers.ts';
+import {
+  acceptAll,
+  acceptRequest,
+  changeBalance,
+  declineRequest,
+  giveGift,
+  newShop,
+  onShopComment,
+  removeFriend,
+  shopItemsSchema,
+  MAX_BALANCE,
+  type Shop,
+} from './games/shop.ts';
 import { PointsLedger, type PointsTx } from './games/points.ts';
 import { dropSchema, newDrop, rollReward, type Drop } from './games/drop.ts';
 import {
@@ -75,6 +88,7 @@ export interface Saved {
   wheel: Wheel;
   commands: Command[];
   giveaway: Giveaway;
+  shop: Shop;
   subathon: Subathon;
   likeathon: Likeathon;
   points: PointsTx[];
@@ -147,6 +161,7 @@ export const defaultSaved = (): Saved => ({
     },
   ],
   giveaway: newGiveaway(),
+  shop: newShop(),
   subathon: newSubathon(),
   likeathon: newLikeathon(),
   points: [],
@@ -171,6 +186,31 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('giveaway.close') }),
   z.object({ type: z.literal('giveaway.draw') }),
   z.object({ type: z.literal('giveaway.clear') }),
+  z.object({
+    type: z.literal('shop.config'),
+    currency: z.string().trim().min(1).max(20),
+    open: z.boolean(),
+    source: z.enum(['demo', 'live']),
+    autoAccept: z.boolean(),
+    maxGiftsPerFriend: z.number().int().min(1).max(50),
+    autoFeed: z.boolean(),
+  }),
+  z.object({
+    type: z.literal('shop.balance'),
+    mode: z.enum(['add', 'remove', 'set']),
+    amount: z.number().int().min(0).max(MAX_BALANCE),
+  }),
+  z.object({ type: z.literal('shop.items'), items: shopItemsSchema, fromFeed: z.boolean().optional() }),
+  z.object({ type: z.literal('shop.accept'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.decline'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.acceptAll') }),
+  z.object({ type: z.literal('shop.unfriend'), key: z.string().min(1).max(200) }),
+  z.object({
+    type: z.literal('shop.gift'),
+    key: z.string().min(1).max(200),
+    item: z.number().int().min(0).max(100),
+  }),
+  z.object({ type: z.literal('shop.clear') }),
   z.object({ type: z.literal('subathon.start') }),
   z.object({ type: z.literal('subathon.pause') }),
   z.object({ type: z.literal('subathon.reset') }),
@@ -220,6 +260,7 @@ export class Runtime {
     Saved,
     | 'wheel'
     | 'giveaway'
+    | 'shop'
     | 'subathon'
     | 'likeathon'
     | 'drop'
@@ -247,6 +288,7 @@ export class Runtime {
     this.state = {
       wheel: saved.wheel,
       giveaway: saved.giveaway,
+      shop: saved.shop ?? newShop(),
       subathon: saved.subathon,
       likeathon: saved.likeathon,
       drop: saved.drop,
@@ -268,6 +310,19 @@ export class Runtime {
     this.events.subscribe((e) => this.points.onEvent(e, this.clock()));
     this.events.subscribe((e) => {
       this.state.giveaway = enter(this.state.giveaway, e);
+    });
+    this.events.subscribe((e) => {
+      const r = onShopComment(this.state.shop, e, this.clock());
+      this.state.shop = r.shop;
+      if (r.reply)
+        this.reply({
+          at: this.clock(),
+          command: r.reply.command,
+          user: e.user?.name ?? '',
+          platform: e.platform,
+          source: e.source,
+          text: r.reply.text,
+        });
     });
     this.events.subscribe((e) => {
       this.state.subathon = onEvent(this.state.subathon, e, this.clock());
@@ -347,6 +402,48 @@ export class Runtime {
         break;
       case 'giveaway.clear':
         s.giveaway = { ...s.giveaway, open: false, entries: [] };
+        break;
+      case 'shop.config':
+        s.shop = {
+          ...s.shop,
+          currency: a.currency,
+          open: a.open,
+          autoAccept: a.autoAccept,
+          maxGiftsPerFriend: a.maxGiftsPerFriend,
+          feed: { ...s.shop.feed, auto: a.autoFeed },
+          // Switching between demo and live viewers must never carry one group's friends to the other.
+          ...(a.source === s.shop.source ? {} : { source: a.source, requests: [], friends: [], gifts: [] }),
+        };
+        break;
+      case 'shop.balance':
+        s.shop = changeBalance(s.shop, a.mode, a.amount);
+        break;
+      case 'shop.items':
+        s.shop = {
+          ...s.shop,
+          items: a.items,
+          feed: a.fromFeed ? { ...s.shop.feed, at: now } : { ...s.shop.feed, at: 0 },
+        };
+        break;
+      case 'shop.accept':
+        s.shop = acceptRequest(s.shop, a.key);
+        break;
+      case 'shop.decline':
+        s.shop = declineRequest(s.shop, a.key);
+        break;
+      case 'shop.acceptAll':
+        s.shop = acceptAll(s.shop);
+        break;
+      case 'shop.unfriend':
+        s.shop = removeFriend(s.shop, a.key);
+        break;
+      case 'shop.gift': {
+        const r = giveGift(s.shop, a.key, a.item, 'panel', now);
+        if (r.ok) s.shop = r.shop;
+        break;
+      }
+      case 'shop.clear':
+        s.shop = { ...s.shop, requests: [], friends: [], gifts: [] };
         break;
       case 'subathon.start':
         s.subathon = start(s.subathon, now);

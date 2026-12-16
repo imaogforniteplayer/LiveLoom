@@ -467,6 +467,85 @@ await step(
 );
 
 await step(
+  'the pretend item shop: balance, friend requests and gifts from the Studio show live on an overlay link',
+  async () => {
+    const { page, problems, ctx } = await open({ width: 1400, height: 1000 });
+    const feedBody = {
+      status: 200,
+      data: {
+        entries: [
+          {
+            offerId: 'x1',
+            finalPrice: 1234,
+            layout: { name: 'Featured' },
+            brItems: [
+              { name: 'Fixture Outfit', type: { displayValue: 'Outfit' }, rarity: { value: 'legendary' } },
+            ],
+          },
+        ],
+      },
+    };
+    await ctx.route('https://fortnite-api.com/v2/shop', (r) =>
+      r.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(feedBody),
+      }),
+    );
+    await page.goto(`${base}/docs/#/app/overlays`);
+    await page.getByRole('button', { name: /Pretend item shop and friends/ }).click();
+    await page.getByRole('button', { name: 'Overlay link' }).first().click();
+    await page.getByLabel('Where the link gets its events').selectOption('studio');
+    await page.getByRole('button', { name: 'Create link' }).click();
+    const url = await page.getByLabel('Your overlay link').inputValue();
+    const ov = await ctx.newPage();
+    const overlayProblems = [];
+    ov.on('pageerror', (e) => overlayProblems.push(e.message));
+    await ov.setViewportSize({ width: 1920, height: 1080 });
+    await ov.goto(url);
+    await ov.getByText('Pretend shop · not connected to Fortnite').first().waitFor({ timeout: 10000 });
+    await page.bringToFront();
+    await page.goto(`${base}/docs/#/app/games`);
+    const panel = page
+      .locator('section.panel')
+      .filter({ has: page.getByRole('heading', { name: 'Item shop (pretend)' }) });
+    await panel.getByRole('heading', { name: 'Item shop (pretend)' }).waitFor();
+    await panel.getByLabel('Amount').fill('5000');
+    await panel.getByRole('button', { name: 'Set to amount' }).click();
+    await panel.getByRole('button', { name: 'Open the shop' }).click();
+    await panel.getByRole('button', { name: 'Add demo friend request' }).click();
+    await panel.getByRole('button', { name: 'Accept', exact: true }).first().waitFor({ timeout: 8000 });
+    await panel.getByRole('button', { name: 'Accept', exact: true }).first().click();
+    await panel.getByRole('button', { name: 'Gift', exact: true }).first().click();
+    await panel.getByText(/Sample Outfit to .* for 1,500 V-Bucks/).waitFor({ timeout: 5000 });
+    await ov
+      .getByText(/3,500\s+V-Bucks/)
+      .first()
+      .waitFor({ timeout: 8000 });
+    await ov
+      .getByText(/was gifted Sample Outfit/)
+      .first()
+      .waitFor({ timeout: 8000 });
+    // Copying the shop from the feed replaces the items, and a bad feed changes nothing.
+    await panel.getByRole('button', { name: /Copy today's shop from the feed/ }).click();
+    await panel.getByText('Copied 1 items from the feed.').waitFor({ timeout: 8000 });
+    await ov.getByText('Fixture Outfit').first().waitFor({ timeout: 8000 });
+    await ctx.unroute('https://fortnite-api.com/v2/shop');
+    await ctx.route('https://fortnite-api.com/v2/shop', (r) => r.fulfill({ status: 500, body: 'no' }));
+    await panel.getByRole('button', { name: /Copy today's shop from the feed/ }).click();
+    await panel.getByText(/answered with an error/).waitFor({ timeout: 8000 });
+    assert.ok(await ov.getByText('Fixture Outfit').count(), 'a failed feed leaves the shop as it was');
+    assert.deepEqual(overlayProblems, []);
+    assert.deepEqual(
+      problems.filter((p) => !/fortnite-api\.com|status of 500/.test(p)),
+      [],
+      JSON.stringify(problems),
+    );
+    await ctx.close();
+  },
+);
+
+await step(
   'TikTok through LiveLoom Helper: the Studio waits for the LIVE, then an overlay link shows its gifts',
   async () => {
     const conn = Object.assign(new EventEmitter(), {

@@ -7,6 +7,7 @@ import { sharedCloud } from '../cloud/client.ts';
 import { Runtime, defaultSaved, type Effect } from '../../core/runtime.ts';
 import { demoEvent } from '../../core/events/simulator.ts';
 import { giveawayView } from '../../core/games/giveaway.ts';
+import { shopView } from '../../core/games/shop.ts';
 import { TwitchWatcher } from '../local/twitchWatch.ts';
 import { HelperClient } from '../local/helper.ts';
 import { BRIDGE } from '../local/backend.ts';
@@ -26,6 +27,7 @@ const liveOf = (r: Runtime): LiveData => ({
   wheel: r.state.wheel,
   lastSpin: r.lastSpin,
   raffle: giveawayView(r.state.giveaway),
+  shop: shopView(r.state.shop),
   now: Date.now(),
 });
 const DEMO_ROTATION = [

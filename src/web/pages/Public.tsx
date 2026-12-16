@@ -11,6 +11,7 @@ import {
 import { demoEvent } from '../../core/events/simulator.ts';
 import { universalEventSchema, type UniversalEvent } from '../../core/events/schema.ts';
 import { defaultSaved } from '../../core/runtime.ts';
+import { newShop, shopView } from '../../core/games/shop.ts';
 import { fromTemplate } from '../../core/overlays/templates.ts';
 import { applyEvent, emptyStats } from '../../core/stats.ts';
 import { newLikeathon, newSubathon } from '../../core/games/timers.ts';
@@ -195,6 +196,7 @@ function OverlayPreview() {
       wheel: defaultSaved().wheel,
       lastSpin: null,
       raffle: { open: false, keyword: '!enter', entries: 0, winner: null, source: 'demo' as const },
+      shop: shopView(newShop()),
       now: Date.now(),
     };
   });

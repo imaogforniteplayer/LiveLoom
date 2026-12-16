@@ -5,6 +5,7 @@ import { likeProgress, remaining } from '../../core/games/timers.ts';
 import { hype, topGifters, topLikers, type Bucket } from '../../core/stats.ts';
 import { fillFormat } from '../../core/overlays/format.ts';
 import { useNow, type LiveData } from '../lib.ts';
+import { DEFAULT_FOOTER, FriendRequests, ItemShop } from './shop.tsx';
 import { CoinJar, Crown, EmojiRain, Fireworks, Plinko, Ring, WheelGraphic } from './graphics.tsx';
 import {
   CENTER,
@@ -1545,6 +1546,30 @@ export function Content({
         </div>
       );
     }
+    case 'itemshop':
+      return (
+        <ItemShop
+          shop={live.shop}
+          design={design}
+          look={look}
+          title={p.text}
+          footer={(p.unit ?? '').trim() || DEFAULT_FOOTER}
+          limit={p.limit}
+          now={now}
+          editing={editing}
+        />
+      );
+    case 'friendreq':
+      return (
+        <FriendRequests
+          shop={live.shop}
+          design={design}
+          look={look}
+          title={p.text}
+          limit={p.limit}
+          editing={editing}
+        />
+      );
     case 'scene': {
       const subs = (p.lines ?? '').split('\n').filter((l) => l.trim());
       const line = (

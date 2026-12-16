@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { z, ZodError } from 'zod';
 import { Runtime } from '../core/runtime.ts';
 import { giveawayView } from '../core/games/giveaway.ts';
+import { shopView } from '../core/games/shop.ts';
 import { demoEvent } from '../core/events/simulator.ts';
 import { eventTypeSchema, platformSchema, universalEventSchema } from '../core/events/schema.ts';
 import { overlaySchema, type StoredOverlay } from '../core/overlays/schema.ts';
@@ -254,6 +255,7 @@ export function createApp(options: {
     wheel: runtime.state.wheel,
     lastSpin: runtime.lastSpin,
     raffle: giveawayView(runtime.state.giveaway),
+    shop: shopView(runtime.state.shop),
     now: Date.now(),
   });
   let overlaysSent: StoredOverlay[] | null = null;
@@ -261,6 +263,7 @@ export function createApp(options: {
   const snapshot = () => ({
     ...live(),
     giveaway: runtime.state.giveaway,
+    shopAdmin: runtime.state.shop,
     rules: runtime.automations.getRules(),
     executions: runtime.automations.history.slice(0, 50),
     commands: runtime.bot.commands,

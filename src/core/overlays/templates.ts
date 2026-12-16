@@ -46,6 +46,8 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   nowplaying: { label: 'Now playing', w: 560, h: 130, text: 'Now playing' },
   scoreboard: { label: 'Scoreboard', w: 440, h: 300, text: 'Scoreboard' },
   spotlight: { label: 'New viewer spotlight', w: 560, h: 190, text: 'New follower' },
+  itemshop: { label: 'Item shop (pretend)', w: 900, h: 640, text: 'Item Shop' },
+  friendreq: { label: 'Friend requests (pretend)', w: 420, h: 380, text: 'Friend requests' },
 };
 
 const DEFAULT_LINES: Partial<Record<ElementKind, string>> = {
@@ -82,6 +84,8 @@ const FONT_SIZE: Partial<Record<ElementKind, number>> = {
   giveaway: 34,
   spotlight: 40,
   plinko: 28,
+  itemshop: 28,
+  friendreq: 26,
 };
 
 export function createElement(
@@ -148,6 +152,8 @@ export function createElement(
       ...(kind === 'lastlist' ? { recent: 'follow' as const, limit: 6 } : {}),
       ...(kind === 'eventlog' ? { limit: 8 } : {}),
       ...(kind === 'plinko' ? { metric: 'gifts' as const } : {}),
+      ...(kind === 'itemshop' ? { limit: 6 } : {}),
+      ...(kind === 'friendreq' ? { limit: 6 } : {}),
     },
   };
 }
@@ -166,6 +172,7 @@ export const TEMPLATES = [
   { id: 'engage', name: 'Throne, auction and gift stars', width: 1920, height: 1080 },
   { id: 'stats', name: 'Stream stats and activity', width: 1920, height: 1080 },
   { id: 'games', name: 'Quiz, plinko and giveaway', width: 1920, height: 1080 },
+  { id: 'shop', name: 'Pretend item shop and friends', width: 1920, height: 1080 },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -255,6 +262,10 @@ const LAYOUTS: Record<TemplateId, Spec[]> = {
     ['giveaway', 1180, 40],
     ['scoreboard', 1180, 280],
     ['scene', 480, 800, { text: 'Be right back' }],
+  ],
+  shop: [
+    ['itemshop', 40, 40],
+    ['friendreq', 980, 40],
   ],
 };
 

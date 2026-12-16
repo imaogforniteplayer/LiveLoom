@@ -33,6 +33,8 @@ const COMMENTS = [
   '2',
   '!red',
   '!blue',
+  '!friend',
+  '!gift 1',
 ];
 const GIFTS = [
   { name: 'Demo Spark', value: 1 },
