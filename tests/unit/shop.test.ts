@@ -322,7 +322,7 @@ test('the shop pieces draw real data: balance, requests, the sent tick, the gift
   };
   for (const d of DESIGNS.itemshop) {
     const out = draw('itemshop', d.id);
-    assert.match(out, /4,200 V-Bucks/, d.id);
+    assert.match(out, /4,200(<[^>]*>)* V-Bucks/, d.id);
     assert.match(out, /Sample (Outfit|Pickaxe|Glider|Emote|Wrap|Bundle)/, d.id);
     assert.match(out, /Fan overlay · not connected to Fortnite/, d.id);
     assert.doesNotMatch(out, /undefined|NaN|\[object/, d.id);

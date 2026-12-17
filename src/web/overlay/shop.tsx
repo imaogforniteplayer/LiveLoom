@@ -50,71 +50,130 @@ const Coin = ({ size = '1em' }: { size?: string }) => (
   />
 );
 
-function Tile({ item, n, currency, big }: { item: ShopItem; n: number; currency: string; big?: boolean }) {
-  const [light, dark] = RARITY[item.rarity];
+const TAG: Record<Rarity, string> = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  epic: 'Epic',
+  legendary: 'Legendary',
+  series: 'Series',
+};
+const HOT = '#ffb02e';
+const PINK = '#f7b8b2';
+const LIME = '#e3f21a';
+const HEAD_FONT = '"Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif';
+
+/** One shop card: a warm red card with the item's picture, a small tag, its name and its price. */
+function Tile({
+  item,
+  n,
+  currency,
+  big,
+  picked,
+  note,
+}: {
+  item: ShopItem;
+  n: number;
+  currency: string;
+  big?: boolean;
+  /** The card that was just gifted gets a pink outline and a note along the bottom. */
+  picked?: boolean;
+  note?: string;
+}) {
+  const [light] = RARITY[item.rarity];
   return (
     <div
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden"
       style={{
-        borderRadius: '.5em',
-        background: `linear-gradient(160deg, ${light}, ${dark})`,
-        boxShadow: `inset 0 0 0 .1em ${light}, 0 .15em .5em #0008`,
+        borderRadius: '.3em',
+        background: `linear-gradient(180deg, ${light}44 0%, #ec4a1c 38%, #b02214 72%, #62100f 100%)`,
+        boxShadow: picked
+          ? `0 0 0 .12em #ff7d9c, 0 0 .8em #ff7d9caa`
+          : `inset 0 0 0 .08em ${HOT}cc, 0 .15em .5em #0007`,
       }}
     >
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div
-          className={CENTER}
+      <div
+        className={CENTER}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          bottom: '28%',
+          fontSize: big ? '6em' : '3em',
+          filter: 'drop-shadow(0 .08em .12em #0008)',
+        }}
+      >
+        {glyphOf(item.type)}
+      </div>
+      {item.image && (
+        <img
+          src={item.image}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={(e: { currentTarget: { style: { display: string } } }) => {
+            e.currentTarget.style.display = 'none';
+          }}
           style={{
             position: 'absolute',
             inset: 0,
-            fontSize: big ? '5em' : '2.6em',
-            background: `radial-gradient(circle at 50% 40%, #fff6, transparent 65%)`,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: 'top',
           }}
-        >
-          {glyphOf(item.type)}
-        </div>
-        {item.image && (
-          <img
-            src={item.image}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={(e: { currentTarget: { style: { display: string } } }) => {
-              e.currentTarget.style.display = 'none';
-            }}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-          />
-        )}
+        />
+      )}
+      <span
+        style={{
+          position: 'absolute',
+          right: '.35em',
+          top: '.3em',
+          fontSize: '.55em',
+          fontWeight: 900,
+          background: '#000a',
+          borderRadius: '.4em',
+          padding: '.05em .45em',
+        }}
+      >
+        #{n}
+      </span>
+      <div
+        className="relative mt-auto"
+        style={{
+          background: 'linear-gradient(0deg, #3a0709f2 55%, transparent)',
+          padding: '1.2em .5em .3em',
+        }}
+      >
         <span
           style={{
-            position: 'absolute',
-            left: '.3em',
-            top: '.25em',
-            fontSize: '.55em',
-            fontWeight: 900,
-            background: '#000a',
-            borderRadius: '.4em',
-            padding: '.05em .4em',
-          }}
-        >
-          #{n}
-        </span>
-      </div>
-      <div style={{ background: '#0d1530e6', padding: '.2em .4em' }}>
-        <div
-          className="truncate"
-          style={{
+            display: 'inline-block',
+            background: LIME,
+            color: '#241a00',
+            fontSize: '.45em',
             fontWeight: 900,
             fontStyle: 'italic',
-            fontSize: big ? '1em' : '.62em',
             textTransform: 'uppercase',
+            borderRadius: '.3em',
+            padding: '.05em .5em',
+            marginBottom: '.2em',
           }}
         >
+          {TAG[item.rarity]}
+        </span>
+        <div className="truncate" style={{ fontWeight: 800, fontSize: big ? '1.1em' : '.72em' }}>
           {item.name}
         </div>
-        <div style={{ fontSize: big ? '.8em' : '.55em', fontWeight: 800, color: '#ffe38a' }}>
+        <div style={{ fontSize: big ? '.85em' : '.62em', fontWeight: 700 }}>
           <Coin /> {nice(item.price)}
           <span className="sr-only"> {currency}</span>
         </div>
+        {picked && note && (
+          <div
+            className="truncate"
+            style={{ fontSize: '.42em', fontStyle: 'italic', textTransform: 'uppercase', opacity: 0.85 }}
+          >
+            {note}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -142,6 +201,51 @@ function Ribbon({ shop, now }: { shop: ShopView; now: number }) {
   );
 }
 
+/** The warm sunburst behind the whole shop: soft rays from the lower left and two gold streaks. */
+function Backdrop() {
+  return (
+    <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
+      <div
+        style={{
+          position: 'absolute',
+          inset: '-60%',
+          background:
+            'repeating-conic-gradient(from 0deg at 18% 78%, #ffb02e22 0deg 7deg, transparent 7deg 16deg)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'radial-gradient(ellipse at 18% 78%, #ffc23acc, transparent 55%)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          right: '-6%',
+          top: '-4%',
+          width: '40%',
+          height: '16%',
+          background: `linear-gradient(90deg, transparent, ${HOT}cc)`,
+          transform: 'rotate(-32deg)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          left: '-6%',
+          bottom: '4%',
+          width: '30%',
+          height: '10%',
+          background: `linear-gradient(90deg, ${HOT}cc, transparent)`,
+          transform: 'rotate(-32deg)',
+        }}
+      />
+    </div>
+  );
+}
+
 export function ItemShop({
   shop,
   design,
@@ -165,54 +269,43 @@ export function ItemShop({
   const size = design === 'featured' ? 1 : design === 'list' ? Math.max(1, Math.min(limit, 8)) : limit;
   const page = pageOf(now, items.length, size, editing);
   const shown = items.slice(page * size, page * size + size);
-  const cols = size <= 3 ? Math.max(1, size) : size <= 6 ? 3 : size <= 8 ? 4 : 5;
+  const lastGift = shop.gifts[0] && now - shop.gifts[0].at < 5 * 60_000 ? shop.gifts[0] : undefined;
+  const isPicked = (it: ShopItem) => !!lastGift && lastGift.item === it.name;
+  const pickedNote = lastGift ? `Gifted to ${lastGift.to}` : undefined;
+  /** Seven cards fill the page like the in-game shop: four across, then three with a wide card in the middle. */
+  const roomy = design !== 'list' && design !== 'featured' && size === 7;
+  const cols = roomy ? 4 : size <= 3 ? Math.max(1, size) : size <= 6 ? 3 : size <= 8 ? 4 : 5;
   const rows = Math.ceil(size / cols);
+  const section = shown[0]?.section;
   const head = (
-    <div className="flex shrink-0 items-center justify-between gap-3">
-      <div
+    <div className="flex shrink-0 items-center gap-2" style={{ fontSize: '.7em' }}>
+      <span
         style={{
+          background: PINK,
+          color: '#4a0f0f',
+          borderRadius: '.4em',
+          padding: '.1em .8em',
+          fontFamily: HEAD_FONT,
           fontWeight: look.weight ?? 900,
-          fontStyle: 'italic',
           textTransform: 'uppercase',
-          fontSize: '1.1em',
-          letterSpacing: 1,
+          letterSpacing: '.02em',
         }}
       >
         {title}
-        {shown[0]?.section && (
-          <span
-            style={{
-              marginLeft: '.6em',
-              fontSize: '.5em',
-              background: look.accent,
-              color: '#08122e',
-              borderRadius: '.3em',
-              padding: '.1em .6em',
-              verticalAlign: '.2em',
-            }}
-          >
-            {shown[0].section}
-          </span>
-        )}
-      </div>
-      <div
-        style={{
-          background: '#0d1530cc',
-          borderRadius: 99,
-          padding: '.1em .7em',
-          fontSize: '.75em',
-          fontWeight: 800,
-          boxShadow: `inset 0 0 0 .1em ${look.accent}`,
-        }}
-      >
-        <Coin /> {nice(shop.balance)} {shop.currency}
-      </div>
+      </span>
+      {section && (
+        <span style={{ fontWeight: 800, textTransform: 'uppercase', opacity: 0.95 }}>{section}</span>
+      )}
+      <span style={{ marginLeft: 'auto', fontWeight: 800 }}>
+        <Coin /> {nice(shop.balance)}
+        <span style={{ opacity: 0.75, fontWeight: 600 }}> {shop.currency}</span>
+      </span>
     </div>
   );
   const foot = (
-    <div className="shrink-0">
+    <div className="shrink-0" style={{ textShadow: '0 .05em .2em #000a' }}>
       <Ribbon shop={shop} now={now} />
-      <div style={{ fontSize: '.45em', opacity: 0.7 }}>{footer}</div>
+      <div style={{ fontSize: '.45em', opacity: 0.85 }}>{footer}</div>
     </div>
   );
   let body;
@@ -222,24 +315,25 @@ export function ItemShop({
     body = (
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
         {shown.map((it, i) => {
-          const [light, dark] = RARITY[it.rarity];
+          const [light] = RARITY[it.rarity];
           return (
             <div
               key={page * size + i}
               className="flex min-h-0 flex-1 items-center gap-3 overflow-hidden px-2"
               style={{
-                borderRadius: '.4em',
-                background: `linear-gradient(90deg, ${dark}, #0d1530cc)`,
+                borderRadius: '.3em',
+                background: 'linear-gradient(90deg, #ec4a1ccc, #62100fe6)',
                 borderLeft: `.25em solid ${light}`,
+                boxShadow: isPicked(it) ? '0 0 0 .1em #ff7d9c' : undefined,
                 fontSize: '.8em',
               }}
             >
-              <b style={{ opacity: 0.7 }}>#{page * size + i + 1}</b>
+              <b style={{ opacity: 0.75 }}>#{page * size + i + 1}</b>
               <span style={{ fontSize: '1.3em' }}>{glyphOf(it.type)}</span>
-              <span className="min-w-0 flex-1 truncate" style={{ fontWeight: 800, fontStyle: 'italic' }}>
+              <span className="min-w-0 flex-1 truncate" style={{ fontWeight: 800 }}>
                 {it.name}
               </span>
-              <span style={{ color: '#ffe38a', fontWeight: 800 }}>
+              <span style={{ fontWeight: 800 }}>
                 <Coin /> {nice(it.price)}
               </span>
             </div>
@@ -249,41 +343,114 @@ export function ItemShop({
     );
   } else if (design === 'featured') {
     const it = shown[0]!;
-    const next = [1, 2, 3, 4].map((o) => items[(page + o) % items.length]!).filter((x) => x !== it);
+    const others = [1, 2, 3, 4, 5].map((o) => items[(page + o) % items.length]!).filter((x) => x !== it);
     body = (
-      <div className="flex min-h-0 flex-1 gap-2">
-        <div className="min-h-0 flex-[3]">
-          <Tile item={it} n={page + 1} currency={shop.currency} big />
+      <div className="flex min-h-0 flex-1 gap-3">
+        <div className="flex min-h-0 min-w-0 flex-[3] flex-col justify-center gap-1">
+          <div style={{ fontSize: '.5em', fontStyle: 'italic', fontWeight: 800, textTransform: 'uppercase' }}>
+            {TAG[it.rarity]} {it.type} · #{page + 1}
+          </div>
+          <div
+            style={{
+              fontFamily: HEAD_FONT,
+              fontStyle: 'italic',
+              fontWeight: 900,
+              textTransform: 'uppercase',
+              fontSize: '2.2em',
+              lineHeight: 0.95,
+              overflowWrap: 'anywhere',
+              textShadow: '0 .05em .15em #0006',
+            }}
+          >
+            {it.name}
+          </div>
+          <div className="flex items-center gap-2" style={{ marginTop: '.3em' }}>
+            {others.slice(0, 4).map((x, i) => (
+              <span
+                key={i}
+                className={CENTER}
+                style={{
+                  width: '1.7em',
+                  height: '1.7em',
+                  borderRadius: '.3em',
+                  background: '#ec4a1c88',
+                  boxShadow: `inset 0 0 0 .06em ${HOT}aa`,
+                  fontSize: '.9em',
+                }}
+              >
+                {glyphOf(x.type)}
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-3" style={{ marginTop: '.3em' }}>
+            <span
+              style={{
+                background: LIME,
+                color: '#241a00',
+                borderRadius: '.3em',
+                padding: '.1em .7em',
+                fontSize: '.6em',
+                fontWeight: 900,
+                fontStyle: 'italic',
+                textTransform: 'uppercase',
+              }}
+            >
+              !gift {page + 1}
+            </span>
+            <span style={{ fontWeight: 800 }}>
+              <Coin /> {nice(it.price)}
+              <span className="sr-only"> {shop.currency}</span>
+            </span>
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden" style={{ fontSize: '.8em' }}>
-          {next.slice(0, 3).map((x, i) => (
-            <div key={i} className="min-h-0 flex-1">
-              <Tile item={x} n={((page + i + 1) % items.length) + 1} currency={shop.currency} />
-            </div>
-          ))}
+        <div className="min-h-0 flex-[2]">
+          <Tile
+            item={it}
+            n={page + 1}
+            currency={shop.currency}
+            big
+            picked={isPicked(it)}
+            {...(pickedNote ? { note: pickedNote } : {})}
+          />
         </div>
       </div>
     );
   } else {
     const style: CSSProperties = {
       display: 'grid',
-      gap: '.4em',
+      gap: '.5em',
       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
       gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
     };
     body = (
       <div className="min-h-0 flex-1" style={style}>
         {shown.map((it, i) => (
-          <Tile key={page * size + i} item={it} n={page * size + i + 1} currency={shop.currency} />
+          <div
+            key={page * size + i}
+            className="min-h-0 min-w-0"
+            style={roomy && i === 5 ? { gridColumn: 'span 2' } : undefined}
+          >
+            <Tile
+              item={it}
+              n={page * size + i + 1}
+              currency={shop.currency}
+              big={roomy && i === 5}
+              picked={isPicked(it)}
+              {...(pickedNote ? { note: pickedNote } : {})}
+            />
+          </div>
         ))}
       </div>
     );
   }
   return (
-    <div className="flex h-full w-full flex-col gap-2 overflow-hidden p-3">
-      {head}
-      {body}
-      {foot}
+    <div className="relative h-full w-full overflow-hidden">
+      <Backdrop />
+      <div className="relative flex h-full w-full flex-col gap-2 overflow-hidden p-3">
+        {head}
+        {body}
+        {foot}
+      </div>
     </div>
   );
 }

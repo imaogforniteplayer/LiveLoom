@@ -84,7 +84,7 @@ export const DESIGNS: Record<ElementKind, Design[]> = {
   nowplaying: [d('card', 'Card'), d('slim', 'Slim line'), d('vinyl', 'Spinning disc')],
   scoreboard: [d('list', 'List'), d('tiles', 'Tiles'), d('versus', 'Versus')],
   spotlight: [d('card', 'Card'), d('banner', 'Banner'), d('burst', 'Burst')],
-  itemshop: [d('grid', 'Tile grid'), d('list', 'List'), d('featured', 'Featured item')],
+  itemshop: [d('grid', 'Tile grid'), d('list', 'List'), d('featured', 'Featured offer')],
   friendreq: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
   giftqueue: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
 };

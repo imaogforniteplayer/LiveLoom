@@ -123,15 +123,15 @@ export function createElement(
     hidden: false,
     style: {
       color: '#ffffff',
-      background: bare ? 'transparent' : kind === 'alert' ? '#15131fee' : shopLook ? '#0b1b5c' : '#15131fd9',
-      borderColor: shopLook ? '#4cc2ff' : '#8b5cf6',
+      background: bare ? 'transparent' : kind === 'alert' ? '#15131fee' : shopLook ? '#7a1410' : '#15131fd9',
+      borderColor: shopLook ? '#ffb02e' : '#8b5cf6',
       borderWidth: kind === 'frame' ? 10 : kind === 'alert' ? 3 : bare ? 0 : 2,
       radius: 18,
       fontFamily: 'System',
       fontSize: FONT_SIZE[kind] ?? 34,
       animation: kind === 'alert' ? 'pop' : 'none',
-      ...(bare ? {} : { glow: shopLook ? '#4cc2ff55' : '#8b5cf666', glowBlur: 22 }),
-      ...(shopLook ? { gradient: { from: '#1f4fd0', to: '#0a1648', angle: 160 }, radius: 10 } : {}),
+      ...(bare ? {} : { glow: shopLook ? '#ff7a2a55' : '#8b5cf666', glowBlur: 22 }),
+      ...(shopLook ? { gradient: { from: '#e0481c', to: '#5a0a10', angle: 160 }, radius: 10 } : {}),
       ...(kind === 'frame' ? { gradient: { from: '#8b5cf6', to: '#22d3ee', angle: 135 } } : {}),
     },
     props: {
@@ -156,7 +156,7 @@ export function createElement(
       ...(kind === 'lastlist' ? { recent: 'follow' as const, limit: 6 } : {}),
       ...(kind === 'eventlog' ? { limit: 8 } : {}),
       ...(kind === 'plinko' ? { metric: 'gifts' as const } : {}),
-      ...(kind === 'itemshop' ? { limit: 6 } : {}),
+      ...(kind === 'itemshop' ? { limit: 7 } : {}),
       ...(kind === 'friendreq' || kind === 'giftqueue' ? { limit: 6 } : {}),
     },
   };
