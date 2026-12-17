@@ -49,6 +49,7 @@ export const ELEMENT_KINDS = [
   'spotlight',
   'itemshop',
   'friendreq',
+  'giftqueue',
 ] as const;
 export const FONTS = ['System', 'Rounded', 'Serif', 'Mono', 'Display'] as const;
 export const ANIMATIONS = ['none', 'fade', 'pop', 'slide', 'bounce', 'zoom', 'glow'] as const;

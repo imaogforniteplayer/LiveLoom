@@ -682,6 +682,7 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'spotlight',
                   'itemshop',
                   'friendreq',
+                  'giftqueue',
                 ].includes(k!) && (
                   <Text
                     className="prop-text col-span-2"
@@ -798,12 +799,11 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     onChange={(target) => props({ target })}
                   />
                 )}
-                {(k === 'itemshop' || k === 'friendreq') && (
+                {(k === 'itemshop' || k === 'friendreq' || k === 'giftqueue') && (
                   <p className="col-span-2 text-sm text-muted">
-                    This is a pretend shop. It is not connected to Fortnite or Epic Games, and nothing here
-                    sends a real gift, friend request or V-Bucks. Set the balance, items and friend requests
-                    in Games
-                    {'→'} Item shop, and use the Studio overlay link so the shop can change live.
+                    Not connected to Fortnite or Epic Games. Viewers give their Fortnite username with !friend
+                    and ask for items with !gift. You send the real friend request and gift in Fortnite, then
+                    mark it done in Games {'→'} Item shop. Use the Studio overlay link so this updates live.
                   </p>
                 )}
                 {k === 'itemshop' && (
@@ -819,12 +819,12 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                       label="Note under the shop"
                       value={el.props.unit ?? ''}
                       maxLength={60}
-                      placeholder="Pretend shop"
+                      placeholder="Fan overlay"
                       onChange={(unit) => props({ unit })}
                     />
                   </>
                 )}
-                {k === 'friendreq' && (
+                {(k === 'friendreq' || k === 'giftqueue') && (
                   <Num
                     label="Requests shown"
                     value={el.props.limit}

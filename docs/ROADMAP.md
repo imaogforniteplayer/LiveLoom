@@ -39,8 +39,8 @@ not started.
   text-to-speech service, points leaderboard and reward shop overlays (they need extra live data), and
   other mini-games beyond the simple plinko. TikFinity's own pages do not list their overlays, so full
   parity with it cannot be checked.
-- Item shop: it is pretend by design (Epic offers no way to send real gifts or accept real friends from an
-  overlay). The feed address and its answer format were taken from its public docs and a test fixture, not
+- Item shop: it is a list for the streamer by design (Epic offers no way to send real gifts or friend
+  requests from an overlay, so the streamer does those in Fortnite and marks them done). The feed address and its answer format were taken from its public docs and a test fixture, not
   from a live call, and the self-hosted server's security rules block the feed (the browser site does not).
 - Instagram, Facebook, X and LinkedIn capabilities need confirming against developer access.
 - Marketplace artwork: who makes it, and under which licence? The built-in library is drawn by code

@@ -2,9 +2,11 @@ import { z } from 'zod';
 import type { UniversalEvent } from '../events/schema.ts';
 
 /**
- * A pretend item shop for a stream. Nothing here talks to Fortnite or Epic Games: the balance is a number
- * the streamer sets, "friends" are viewers the streamer accepts, and a "gift" is a line in a log. Items
- * are typed in by hand or copied from an unofficial community feed (see parseShopFeed).
+ * A shop tracker for a stream. Nothing here talks to Fortnite or Epic Games. Viewers give their Fortnite
+ * username with !friend and ask for items with !gift; both go onto lists. The streamer then does the real
+ * friend request and the real gift in Fortnite and marks each one done here. The balance is a number the
+ * streamer keeps in step with their own V-Bucks. Items are typed in by hand or copied from an unofficial
+ * community feed (see parseShopFeed).
  */
 export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'series'] as const;
 export type Rarity = (typeof RARITIES)[number];
@@ -12,6 +14,7 @@ export const MAX_ITEMS = 60;
 const MAX_REQUESTS = 50;
 const MAX_FRIENDS = 500;
 const MAX_GIFTS = 50;
+const MAX_QUEUE = 50;
 
 const httpsImage = z
   .string()
@@ -32,7 +35,10 @@ export const shopItemsSchema = z.array(shopItemSchema).max(MAX_ITEMS);
 
 export interface ShopRequest {
   key: string;
+  /** The viewer's chat name. */
   name: string;
+  /** The Fortnite username the viewer asked to be added as. */
+  epic: string;
   platform: string;
   source: 'demo' | 'live';
   at: number;
@@ -40,13 +46,32 @@ export interface ShopRequest {
 export interface ShopFriend {
   key: string;
   name: string;
+  epic: string;
   platform: string;
   source: 'demo' | 'live';
   at: number;
 }
+export type Supporter = 'follower' | 'subscriber';
+export const QUEUE_FOR = ['everyone', 'followers', 'subscribers'] as const;
+export type QueueFor = (typeof QUEUE_FOR)[number];
+const MAX_SUPPORTERS = 2000;
+
+export interface QueuedGift {
+  id: string;
+  at: number;
+  to: string;
+  toKey: string;
+  epic: string;
+  item: string;
+  price: number;
+  source: 'demo' | 'live';
+  /** Set when the viewer followed or subscribed, which can move them up the queue. */
+  tag?: Supporter;
+}
 export interface ShopGift {
   at: number;
   to: string;
+  epic: string;
   toKey: string;
   item: string;
   price: number;
@@ -66,6 +91,14 @@ export interface Shop {
   requests: ShopRequest[];
   friends: ShopFriend[];
   gifts: ShopGift[];
+  /** Gifts viewers asked for with !gift, waiting for the streamer to send them in Fortnite. */
+  queue: QueuedGift[];
+  /** Who may join the gift queue. */
+  queueFor: QueueFor;
+  /** Followers and subscribers move up this many places when they join (0 is off). */
+  jump: number;
+  /** Viewers LiveLoom has seen follow or subscribe while it was open, or that the streamer marked by hand. */
+  supporters: Record<string, Supporter>;
   /** Where the items came from: typed by hand, or copied from the community feed at this time. */
   feed: { auto: boolean; at: number };
 }
@@ -97,8 +130,29 @@ export const newShop = (): Shop => ({
   requests: [],
   friends: [],
   gifts: [],
+  queue: [],
+  queueFor: 'everyone',
+  jump: 0,
+  supporters: {},
   feed: { auto: false, at: 0 },
 });
+
+/** Older saves have no queue or Fortnite names. Fills them in so nothing breaks. */
+export const normalizeShop = (raw: Partial<Shop> | undefined): Shop => {
+  const base = newShop();
+  if (!raw) return base;
+  const fix = <T extends { name: string; epic?: string }>(l: T[] | undefined) =>
+    (l ?? []).map((x) => ({ ...x, epic: x.epic ?? x.name }));
+  return {
+    ...base,
+    ...raw,
+    requests: fix(raw.requests) as ShopRequest[],
+    friends: fix(raw.friends) as ShopFriend[],
+    gifts: (raw.gifts ?? []).map((g) => ({ ...g, epic: g.epic ?? g.to })),
+    queue: raw.queue ?? [],
+    supporters: raw.supporters ?? {},
+  };
+};
 
 /** What an overlay may show of the shop. Carries names only, never viewer ids. */
 export interface ShopView {
@@ -107,9 +161,14 @@ export interface ShopView {
   items: ShopItem[];
   open: boolean;
   source: 'demo' | 'live';
-  requests: string[];
+  requests: { name: string; epic: string }[];
   requestCount: number;
   friendCount: number;
+  /** The latest friend requests marked as sent, newest first. */
+  sent: { epic: string; at: number }[];
+  queue: { to: string; epic: string; item: string; tag?: Supporter }[];
+  queueCount: number;
+  queueFor: QueueFor;
   gifts: { to: string; item: string; at: number }[];
   feedAt: number;
 }
@@ -119,12 +178,43 @@ export const shopView = (s: Shop): ShopView => ({
   items: s.items,
   open: s.open,
   source: s.source,
-  requests: s.requests.slice(0, 12).map((r) => r.name),
+  requests: s.requests.slice(0, 12).map((r) => ({ name: r.name, epic: r.epic })),
   requestCount: s.requests.length,
   friendCount: s.friends.length,
+  sent: s.friends.slice(0, 6).map((f) => ({ epic: f.epic, at: f.at })),
+  queue: s.queue
+    .slice(0, 12)
+    .map((q) => ({ to: q.to, epic: q.epic, item: q.item, ...(q.tag ? { tag: q.tag } : {}) })),
+  queueCount: s.queue.length,
+  queueFor: s.queueFor,
   gifts: s.gifts.slice(0, 8).map((g) => ({ to: g.to, item: g.item, at: g.at })),
   feedAt: s.feed.at,
 });
+
+// ---- followers and subscribers -------------------------------------------------------------
+
+const keyOfEvent = (e: UniversalEvent) => `${e.platform}:${e.user!.id ?? e.user!.name}`;
+/** Remembers who followed or subscribed. A subscriber stays a subscriber. Only the shop's own source counts. */
+export function noteSupporter(s: Shop, e: UniversalEvent): Shop {
+  if ((e.type !== 'follow' && e.type !== 'subscription') || !e.user || e.source !== s.source) return s;
+  const key = keyOfEvent(e);
+  const level: Supporter = e.type === 'subscription' ? 'subscriber' : (s.supporters[key] ?? 'follower');
+  if (s.supporters[key] === level) return s;
+  const rest = Object.entries(s.supporters).filter(([k]) => k !== key);
+  return { ...s, supporters: Object.fromEntries([...rest, [key, level]].slice(-MAX_SUPPORTERS)) };
+}
+/** The streamer sets or clears a viewer's follower/subscriber mark by hand. */
+export function setSupporter(s: Shop, key: string, level: Supporter | 'none'): Shop {
+  const rest = Object.entries(s.supporters).filter(([k]) => k !== key);
+  return {
+    ...s,
+    supporters: Object.fromEntries(
+      (level === 'none' ? rest : [...rest, [key, level]]).slice(-MAX_SUPPORTERS),
+    ),
+  };
+}
+const allowedInQueue = (s: Shop, who: Supporter | undefined) =>
+  s.queueFor === 'everyone' || (s.queueFor === 'followers' ? who !== undefined : who === 'subscriber');
 
 // ---- the wallet and the lists --------------------------------------------------------------
 
@@ -137,24 +227,26 @@ export function changeBalance(s: Shop, mode: 'add' | 'remove' | 'set', amount: n
 const keyOf = (e: UniversalEvent) => `${e.platform}:${e.user!.id ?? e.user!.name}`;
 const trim = <T>(list: T[], n: number) => list.slice(0, n);
 
-export function addFriend(s: Shop, who: ShopRequest): Shop {
+/** Marks a request as sent in Fortnite. `at` becomes the time it was sent, so overlays can announce it. */
+export function addFriend(s: Shop, who: ShopRequest, now = who.at): Shop {
   if (s.friends.some((f) => f.key === who.key))
     return { ...s, requests: s.requests.filter((r) => r.key !== who.key) };
   return {
     ...s,
     requests: s.requests.filter((r) => r.key !== who.key),
-    friends: trim([{ ...who }, ...s.friends], MAX_FRIENDS),
+    friends: trim([{ ...who, at: now }, ...s.friends], MAX_FRIENDS),
   };
 }
-export const acceptRequest = (s: Shop, key: string): Shop => {
+export const acceptRequest = (s: Shop, key: string, now: number): Shop => {
   const r = s.requests.find((x) => x.key === key);
-  return r ? addFriend(s, r) : s;
+  return r ? addFriend(s, r, now) : s;
 };
 export const declineRequest = (s: Shop, key: string): Shop => ({
   ...s,
   requests: s.requests.filter((r) => r.key !== key),
 });
-export const acceptAll = (s: Shop): Shop => s.requests.reduce((acc, r) => addFriend(acc, r), s);
+export const acceptAll = (s: Shop, now: number): Shop =>
+  s.requests.reduce((acc, r) => addFriend(acc, r, now), s);
 export const removeFriend = (s: Shop, key: string): Shop => ({
   ...s,
   friends: s.friends.filter((f) => f.key !== key),
@@ -164,30 +256,30 @@ export type GiftResult =
   | { ok: true; shop: Shop; gift: ShopGift }
   | { ok: false; reason: 'not_friend' | 'no_item' | 'too_poor' | 'limit' };
 
-/** Gives one item to a friend. Takes the price off the balance, or changes nothing. */
-export function giveGift(
-  s: Shop,
-  toKey: string,
-  itemIndex: number,
-  by: 'chat' | 'panel',
-  now: number,
-): GiftResult {
+const queuedTotal = (s: Shop) => s.queue.reduce((n, q) => n + q.price, 0);
+const countFor = (s: Shop, toKey: string) =>
+  s.gifts.filter((g) => g.toKey === toKey).length + s.queue.filter((q) => q.toKey === toKey).length;
+
+const record = (friend: ShopFriend, item: ShopItem, now: number, by: ShopGift['by']): ShopGift => ({
+  at: now,
+  to: friend.name,
+  epic: friend.epic,
+  toKey: friend.key,
+  item: item.name,
+  price: item.price,
+  source: friend.source,
+  by,
+});
+
+/** The streamer gives one item straight away from the panel. Takes the price off the balance, or changes nothing. */
+export function giveGift(s: Shop, toKey: string, itemIndex: number, now: number): GiftResult {
   const friend = s.friends.find((f) => f.key === toKey);
   if (!friend) return { ok: false, reason: 'not_friend' };
   const item = s.items[itemIndex];
   if (!item) return { ok: false, reason: 'no_item' };
-  if (s.gifts.filter((g) => g.toKey === toKey).length >= s.maxGiftsPerFriend)
-    return { ok: false, reason: 'limit' };
-  if (s.balance < item.price) return { ok: false, reason: 'too_poor' };
-  const gift: ShopGift = {
-    at: now,
-    to: friend.name,
-    toKey,
-    item: item.name,
-    price: item.price,
-    source: friend.source,
-    by,
-  };
+  if (countFor(s, toKey) >= s.maxGiftsPerFriend) return { ok: false, reason: 'limit' };
+  if (s.balance - queuedTotal(s) < item.price) return { ok: false, reason: 'too_poor' };
+  const gift = record(friend, item, now, 'panel');
   return {
     ok: true,
     gift,
@@ -195,9 +287,48 @@ export function giveGift(
   };
 }
 
+/** The streamer has sent a queued gift in Fortnite: take the price off the balance and log it. */
+export function fulfilQueued(s: Shop, id: string, now: number): Shop {
+  const q = s.queue.find((x) => x.id === id);
+  if (!q || s.balance < q.price) return s;
+  const gift: ShopGift = {
+    at: now,
+    to: q.to,
+    epic: q.epic,
+    toKey: q.toKey,
+    item: q.item,
+    price: q.price,
+    source: q.source,
+    by: 'chat',
+  };
+  return {
+    ...s,
+    balance: s.balance - q.price,
+    queue: s.queue.filter((x) => x !== q),
+    gifts: trim([gift, ...s.gifts], MAX_GIFTS),
+  };
+}
+export const dropQueued = (s: Shop, id: string): Shop => ({
+  ...s,
+  queue: s.queue.filter((q) => q.id !== id),
+});
+
 /**
- * !friend and !gift from chat. Only comments from the shop's own source count, so demo viewers can never
- * take a live balance. Returns the new shop and, if chat should be told something, the reply text.
+ * A Fortnite username as people type it after !friend. Brackets and an @ are dropped, because people copy the
+ * example literally. Returns null when it could not be a username.
+ */
+export function cleanEpicName(raw: string): string | null {
+  const t = raw
+    .trim()
+    .replace(/^[@(<[]+|[)>\]]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^[\p{L}\p{N} _.\-]{3,32}$/u.test(t) && /[\p{L}\p{N}]{2}/u.test(t) ? t : null;
+}
+
+/**
+ * !friend (username) and !gift (number) from chat. Only comments from the shop's own source count, so demo
+ * viewers can never touch a live shop. Returns the new shop and, if chat should be told something, the reply.
  */
 export function onShopComment(
   s: Shop,
@@ -205,37 +336,76 @@ export function onShopComment(
   now: number,
 ): { shop: Shop; reply?: { command: string; text: string } } {
   if (!s.open || e.source !== s.source || e.type !== 'comment' || !e.user || !e.message) return { shop: s };
-  const [word, arg] = e.message.trim().split(/\s+/);
-  const cmd = word?.toLowerCase();
+  const text = e.message.trim();
+  const space = text.search(/\s/);
+  const cmd = (space < 0 ? text : text.slice(0, space)).toLowerCase();
+  const rest = space < 0 ? '' : text.slice(space + 1);
   const key = keyOf(e);
   const name = e.user.name;
+  const say = (t: string) => ({ command: cmd, text: t });
   if (cmd === '!friend') {
-    if (s.friends.some((f) => f.key === key))
-      return { shop: s, reply: { command: cmd, text: `${name}, you are already friends.` } };
-    if (s.requests.some((r) => r.key === key)) return { shop: s };
-    const request: ShopRequest = { key, name, platform: e.platform, source: e.source, at: now };
-    if (s.autoAccept)
+    const epic = cleanEpicName(rest);
+    if (!epic)
       return {
-        shop: addFriend(s, request),
-        reply: { command: cmd, text: `${name} is now a friend. Try !gift 1` },
+        shop: s,
+        reply: say(`${name}, type !friend then your Fortnite username, like !friend MyName`),
       };
+    if (s.friends.some((f) => f.key === key))
+      return { shop: s, reply: say(`${name}, you are already on the friends list.`) };
+    const taken = (x: { key: string; epic: string }) =>
+      x.key !== key && x.epic.toLowerCase() === epic.toLowerCase();
+    if (s.requests.some(taken) || s.friends.some(taken))
+      return { shop: s, reply: say(`${name}, that username is already on the list.`) };
+    const request: ShopRequest = { key, name, epic, platform: e.platform, source: e.source, at: now };
+    if (s.autoAccept)
+      return { shop: addFriend(s, request, now), reply: say(`${epic} is on the friends list. Try !gift 1`) };
+    const had = s.requests.some((r) => r.key === key);
     return {
-      shop: { ...s, requests: trim([request, ...s.requests], MAX_REQUESTS) },
-      reply: { command: cmd, text: `${name} sent a friend request.` },
+      shop: { ...s, requests: trim([request, ...s.requests.filter((r) => r.key !== key)], MAX_REQUESTS) },
+      reply: say(
+        had ? `${name}, your request now uses ${epic}.` : `${name}, friend request noted for ${epic}.`,
+      ),
     };
   }
   if (cmd === '!gift') {
-    const n = Number(arg);
-    const index = Number.isInteger(n) ? n - 1 : -1;
-    const r = giveGift(s, key, index, 'chat', now);
-    if (r.ok) return { shop: r.shop, reply: { command: cmd, text: `${name} was gifted ${r.gift.item}!` } };
-    const text = {
-      not_friend: `${name}, send !friend and wait to be accepted first.`,
-      no_item: `${name}, pick an item number from the shop, like !gift 1`,
-      too_poor: 'The shop does not have enough balance for that item.',
-      limit: `${name} has reached the gift limit.`,
-    }[r.reason];
-    return { shop: s, reply: { command: cmd, text } };
+    const friend = s.friends.find((f) => f.key === key);
+    if (!friend) return { shop: s, reply: say(`${name}, send !friend and your Fortnite username first.`) };
+    const n = Number(rest.trim());
+    const item = Number.isInteger(n) ? s.items[n - 1] : undefined;
+    if (!item) return { shop: s, reply: say(`${name}, pick an item number from the shop, like !gift 1`) };
+    if (s.queue.some((q) => q.toKey === key && q.item === item.name))
+      return { shop: s, reply: say(`${name}, ${item.name} is already in the queue for you.`) };
+    if (countFor(s, key) >= s.maxGiftsPerFriend)
+      return { shop: s, reply: say(`${name} has reached the gift limit.`) };
+    if (s.balance - queuedTotal(s) < item.price)
+      return { shop: s, reply: say(`There is not enough balance left for ${item.name}.`) };
+    if (s.queue.length >= MAX_QUEUE) return { shop: s, reply: say('The gift queue is full.') };
+    const tag = s.supporters[key];
+    if (!allowedInQueue(s, tag))
+      return {
+        shop: s,
+        reply: say(
+          `${name}, the gift queue is for ${s.queueFor === 'subscribers' ? 'subscribers' : 'followers and subscribers'} only.`,
+        ),
+      };
+    const q: QueuedGift = {
+      id: `${key}#${now}#${s.queue.length}`,
+      at: now,
+      to: name,
+      toKey: key,
+      epic: friend.epic,
+      item: item.name,
+      price: item.price,
+      source: e.source,
+      ...(tag ? { tag } : {}),
+    };
+    // Followers and subscribers move up by the chosen number of places, never past the front.
+    const at = tag && s.jump > 0 ? Math.max(0, s.queue.length - s.jump) : s.queue.length;
+    const queue = [...s.queue.slice(0, at), q, ...s.queue.slice(at)];
+    return {
+      shop: { ...s, queue },
+      reply: say(`${friend.epic} is in the gift queue for ${item.name} (place ${at + 1}).`),
+    };
   }
   return { shop: s };
 }

@@ -33,7 +33,7 @@ const COMMENTS = [
   '2',
   '!red',
   '!blue',
-  '!friend',
+  '!friend DemoPlayer',
   '!gift 1',
 ];
 const GIFTS = [

@@ -86,6 +86,7 @@ export const DESIGNS: Record<ElementKind, Design[]> = {
   spotlight: [d('card', 'Card'), d('banner', 'Banner'), d('burst', 'Burst')],
   itemshop: [d('grid', 'Tile grid'), d('list', 'List'), d('featured', 'Featured item')],
   friendreq: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
+  giftqueue: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
 };
 
 /** The design in use: the chosen one if it exists for this piece, otherwise the first (the original look). */

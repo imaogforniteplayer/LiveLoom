@@ -22,7 +22,7 @@ const feed = (o: Parameters<typeof demoEvent>[0]) =>
 for (const o of [
   { type: 'viewer_count' as const, count: 80 },
   { type: 'follow' as const, user: 'ana' },
-  { type: 'gift' as const, user: 'bo', giftCount: 4 },
+  { type: 'gift' as const, user: 'bo', giftCount: 4, amount: 40 },
   { type: 'gift' as const, user: 'cy', giftCount: 1, amount: 300 },
   { type: 'like' as const, user: 'di', count: 40 },
   { type: 'share' as const, user: 'ed' },

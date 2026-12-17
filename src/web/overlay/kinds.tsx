@@ -5,7 +5,7 @@ import { likeProgress, remaining } from '../../core/games/timers.ts';
 import { hype, topGifters, topLikers, type Bucket } from '../../core/stats.ts';
 import { fillFormat } from '../../core/overlays/format.ts';
 import { useNow, type LiveData } from '../lib.ts';
-import { DEFAULT_FOOTER, FriendRequests, ItemShop } from './shop.tsx';
+import { DEFAULT_FOOTER, FriendRequests, GiftQueue, ItemShop } from './shop.tsx';
 import { CoinJar, Crown, EmojiRain, Fireworks, Plinko, Ring, WheelGraphic } from './graphics.tsx';
 import {
   CENTER,
@@ -1559,6 +1559,17 @@ export function Content({
           editing={editing}
         />
       );
+    case 'giftqueue':
+      return (
+        <GiftQueue
+          shop={live.shop}
+          design={design}
+          look={look}
+          title={p.text}
+          limit={p.limit}
+          editing={editing}
+        />
+      );
     case 'friendreq':
       return (
         <FriendRequests
@@ -1568,6 +1579,7 @@ export function Content({
           title={p.text}
           limit={p.limit}
           editing={editing}
+          now={now}
         />
       );
     case 'scene': {

@@ -46,8 +46,9 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   nowplaying: { label: 'Now playing', w: 560, h: 130, text: 'Now playing' },
   scoreboard: { label: 'Scoreboard', w: 440, h: 300, text: 'Scoreboard' },
   spotlight: { label: 'New viewer spotlight', w: 560, h: 190, text: 'New follower' },
-  itemshop: { label: 'Item shop (pretend)', w: 900, h: 640, text: 'Item Shop' },
-  friendreq: { label: 'Friend requests (pretend)', w: 420, h: 380, text: 'Friend requests' },
+  itemshop: { label: 'Item shop', w: 900, h: 640, text: 'Item Shop' },
+  friendreq: { label: 'Friend requests to send', w: 420, h: 380, text: 'Friend requests' },
+  giftqueue: { label: 'Gift queue', w: 420, h: 380, text: 'Gift queue' },
 };
 
 const DEFAULT_LINES: Partial<Record<ElementKind, string>> = {
@@ -86,6 +87,7 @@ const FONT_SIZE: Partial<Record<ElementKind, number>> = {
   plinko: 28,
   itemshop: 28,
   friendreq: 26,
+  giftqueue: 26,
 };
 
 export function createElement(
@@ -106,6 +108,7 @@ export function createElement(
     kind === 'emojirain' ||
     kind === 'scene' ||
     kind === 'plinko';
+  const shopLook = kind === 'itemshop' || kind === 'friendreq' || kind === 'giftqueue';
   return {
     id,
     kind,
@@ -120,14 +123,15 @@ export function createElement(
     hidden: false,
     style: {
       color: '#ffffff',
-      background: bare ? 'transparent' : kind === 'alert' ? '#15131fee' : '#15131fd9',
-      borderColor: '#8b5cf6',
+      background: bare ? 'transparent' : kind === 'alert' ? '#15131fee' : shopLook ? '#0b1b5c' : '#15131fd9',
+      borderColor: shopLook ? '#4cc2ff' : '#8b5cf6',
       borderWidth: kind === 'frame' ? 10 : kind === 'alert' ? 3 : bare ? 0 : 2,
       radius: 18,
       fontFamily: 'System',
       fontSize: FONT_SIZE[kind] ?? 34,
       animation: kind === 'alert' ? 'pop' : 'none',
-      ...(bare ? {} : { glow: '#8b5cf666', glowBlur: 22 }),
+      ...(bare ? {} : { glow: shopLook ? '#4cc2ff55' : '#8b5cf666', glowBlur: 22 }),
+      ...(shopLook ? { gradient: { from: '#1f4fd0', to: '#0a1648', angle: 160 }, radius: 10 } : {}),
       ...(kind === 'frame' ? { gradient: { from: '#8b5cf6', to: '#22d3ee', angle: 135 } } : {}),
     },
     props: {
@@ -153,7 +157,7 @@ export function createElement(
       ...(kind === 'eventlog' ? { limit: 8 } : {}),
       ...(kind === 'plinko' ? { metric: 'gifts' as const } : {}),
       ...(kind === 'itemshop' ? { limit: 6 } : {}),
-      ...(kind === 'friendreq' ? { limit: 6 } : {}),
+      ...(kind === 'friendreq' || kind === 'giftqueue' ? { limit: 6 } : {}),
     },
   };
 }
@@ -172,7 +176,7 @@ export const TEMPLATES = [
   { id: 'engage', name: 'Throne, auction and gift stars', width: 1920, height: 1080 },
   { id: 'stats', name: 'Stream stats and activity', width: 1920, height: 1080 },
   { id: 'games', name: 'Quiz, plinko and giveaway', width: 1920, height: 1080 },
-  { id: 'shop', name: 'Pretend item shop and friends', width: 1920, height: 1080 },
+  { id: 'shop', name: 'Item shop, friend requests and gift queue', width: 1920, height: 1080 },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -266,6 +270,7 @@ const LAYOUTS: Record<TemplateId, Spec[]> = {
   shop: [
     ['itemshop', 40, 40],
     ['friendreq', 980, 40],
+    ['giftqueue', 980, 450],
   ],
 };
 

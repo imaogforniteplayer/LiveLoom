@@ -510,11 +510,18 @@ function ShopGame({ state }: { state: Snapshot }) {
   const [amount, setAmount] = useState(1000);
   const [currency, setCurrency] = useState(sh.currency);
   const [maxGifts, setMaxGifts] = useState(sh.maxGiftsPerFriend);
+  const [jump, setJump] = useState(sh.jump);
   const [lines, setLines] = useState(shopLines(sh.items));
   const [pick, setPick] = useState('0');
   const [note, setNote] = useState('');
   const config = (
-    patch: Partial<{ open: boolean; source: 'demo' | 'live'; autoAccept: boolean; autoFeed: boolean }>,
+    patch: Partial<{
+      open: boolean;
+      source: 'demo' | 'live';
+      autoAccept: boolean;
+      autoFeed: boolean;
+      queueFor: 'everyone' | 'followers' | 'subscribers';
+    }>,
   ) =>
     game({
       type: 'shop.config',
@@ -524,6 +531,8 @@ function ShopGame({ state }: { state: Snapshot }) {
       autoAccept: sh.autoAccept,
       maxGiftsPerFriend: maxGifts,
       autoFeed: sh.feed.auto,
+      queueFor: sh.queueFor,
+      jump,
       ...patch,
     });
   const balance = (mode: 'add' | 'remove' | 'set') => game({ type: 'shop.balance', mode, amount });
@@ -537,7 +546,7 @@ function ShopGame({ state }: { state: Snapshot }) {
   };
   return (
     <Panel
-      title="Item shop (pretend)"
+      title="Item shop"
       actions={
         <>
           <span className="tag">{sh.open ? 'Open' : 'Closed'}</span>
@@ -546,9 +555,10 @@ function ShopGame({ state }: { state: Snapshot }) {
       }
     >
       <p className="mb-3 text-sm text-muted">
-        A pretend shop for your stream. It is not connected to Fortnite or Epic Games, and nothing here sends
-        a real gift, friend request or V-Bucks: the balance is a number you set, and a gift is a line in a
-        log. Add the shop to an overlay, then use that overlay's Studio link so changes show live.
+        Not connected to Fortnite or Epic Games, so it cannot send anything for you. Viewers give their
+        Fortnite username and ask for items. You send the real friend request and gift in Fortnite, then press
+        the button here, and the overlay shows it as sent. The balance is a number you keep in step with your
+        own V-Bucks. Add the pieces to an overlay and use that overlay's Studio link so changes show live.
       </p>
       <h3>Balance</h3>
       <p className="my-1 text-2xl font-bold" aria-live="polite">
@@ -569,7 +579,7 @@ function ShopGame({ state }: { state: Snapshot }) {
           Set to amount
         </button>
         <button className="btn" onClick={() => void config({})}>
-          Save name and limit
+          Save name, limits and places
         </button>
       </div>
       <h3 className="mt-4">Viewers</h3>
@@ -585,9 +595,32 @@ function ShopGame({ state }: { state: Snapshot }) {
         />
         <Num label="Gifts per friend" value={maxGifts} min={1} max={50} onChange={setMaxGifts} />
       </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Select
+          label="Who can join the gift queue"
+          value={sh.queueFor}
+          options={[
+            ['everyone', 'Any friend'],
+            ['followers', 'Followers and subscribers only'],
+            ['subscribers', 'Subscribers only'],
+          ]}
+          onChange={(v) => void config({ queueFor: v as 'everyone' | 'followers' | 'subscribers' })}
+        />
+        <Num
+          label="Followers and subscribers move up (places, 0 is off)"
+          value={jump}
+          min={0}
+          max={10}
+          onChange={setJump}
+        />
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        LiveLoom only knows who followed or subscribed while it was open and watching. Mark anyone else by
+        hand in the friends list below.
+      </p>
       <div className="mt-2 grid gap-1">
         <Check
-          label="Accept friend requests automatically"
+          label="Mark requests as sent automatically (skip the button)"
           checked={sh.autoAccept}
           onChange={(v) => void config({ autoAccept: v })}
         />
@@ -599,27 +632,30 @@ function ShopGame({ state }: { state: Snapshot }) {
         <button
           className="btn"
           disabled={sh.source !== 'demo' || !sh.open}
-          onClick={() => void demo({ type: 'comment', message: '!friend' })}
+          onClick={() => void demo({ type: 'comment', message: '!friend DemoPlayer' })}
         >
           Add demo friend request
         </button>
       </div>
       <p className="mt-2 text-sm">
-        Viewers type <b>!friend</b> to ask, and once you accept, <b>!gift 2</b> gives them item number 2 and
-        takes its price off the balance.
+        Viewers type <b>!friend YourFortniteName</b>. After you send the request in Fortnite, press Request
+        sent and the overlay shows it. Then <b>!gift 2</b> puts that friend in the gift queue for item 2.
+        Press Gift sent after you gift it in Fortnite, and the price comes off the balance.
       </p>
-      <h3 className="mt-3">Friend requests ({sh.requests.length})</h3>
+      <h3 className="mt-3">Friend requests to send ({sh.requests.length})</h3>
       {sh.requests.length ? (
         <>
           <ul className="text-sm">
             {sh.requests.map((r) => (
               <li key={r.key} className="row border-t border-line py-2">
-                <span className="flex-1 truncate">{r.name}</span>
+                <span className="flex-1 truncate">
+                  <b>{r.epic}</b> <span className="text-muted">chat name {r.name}</span>
+                </span>
                 <button
                   className="btn btn-primary"
                   onClick={() => void game({ type: 'shop.accept', key: r.key })}
                 >
-                  Accept
+                  Request sent
                 </button>
                 <button className="btn" onClick={() => void game({ type: 'shop.decline', key: r.key })}>
                   Decline
@@ -628,7 +664,7 @@ function ShopGame({ state }: { state: Snapshot }) {
             ))}
           </ul>
           <button className="btn mt-2" onClick={() => void game({ type: 'shop.acceptAll' })}>
-            Accept all
+            All requests sent
           </button>
         </>
       ) : (
@@ -649,13 +685,41 @@ function ShopGame({ state }: { state: Snapshot }) {
           <ul className="text-sm">
             {sh.friends.slice(0, 30).map((f) => (
               <li key={f.key} className="row border-t border-line py-2">
-                <span className="flex-1 truncate">{f.name}</span>
+                <span className="flex-1 truncate">
+                  <b>{f.epic}</b> <span className="text-muted">chat name {f.name}</span>
+                </span>
                 <button
                   className="btn btn-primary"
                   disabled={!sh.items[Number(pick)] || sh.balance < (sh.items[Number(pick)]?.price ?? 0)}
                   onClick={() => void game({ type: 'shop.gift', key: f.key, item: Number(pick) })}
                 >
                   Gift
+                </button>
+                <button
+                  className="btn"
+                  aria-label={`Mark ${f.epic} as a follower`}
+                  onClick={() =>
+                    void game({
+                      type: 'shop.supporter',
+                      key: f.key,
+                      level: sh.supporters[f.key] === 'follower' ? 'none' : 'follower',
+                    })
+                  }
+                >
+                  {sh.supporters[f.key] === 'follower' ? 'Follower ✓' : 'Follower'}
+                </button>
+                <button
+                  className="btn"
+                  aria-label={`Mark ${f.epic} as a subscriber`}
+                  onClick={() =>
+                    void game({
+                      type: 'shop.supporter',
+                      key: f.key,
+                      level: sh.supporters[f.key] === 'subscriber' ? 'none' : 'subscriber',
+                    })
+                  }
+                >
+                  {sh.supporters[f.key] === 'subscriber' ? 'Subscriber ✓' : 'Subscriber'}
                 </button>
                 <button className="btn" onClick={() => void game({ type: 'shop.unfriend', key: f.key })}>
                   Remove
@@ -667,12 +731,36 @@ function ShopGame({ state }: { state: Snapshot }) {
       ) : (
         <p className="text-sm text-muted">No friends yet.</p>
       )}
+      <h3 className="mt-3">Gift queue ({sh.queue.length})</h3>
+      {sh.queue.length ? (
+        <ol className="text-sm">
+          {sh.queue.map((q, i) => (
+            <li key={q.id} className="row border-t border-line py-2">
+              <span className="flex-1 truncate">
+                {i + 1}. <b>{q.item}</b> for <b>{q.epic}</b> ({q.price.toLocaleString('en-US')} {sh.currency})
+              </span>
+              <button
+                className="btn btn-primary"
+                disabled={sh.balance < q.price}
+                onClick={() => void game({ type: 'shop.fulfil', id: q.id })}
+              >
+                Gift sent
+              </button>
+              <button className="btn" onClick={() => void game({ type: 'shop.unqueue', id: q.id })}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted">Nobody is waiting for a gift.</p>
+      )}
       <h3 className="mt-3">Gifts sent</h3>
       {sh.gifts.length ? (
         <ul className="text-sm">
           {sh.gifts.slice(0, 10).map((g) => (
             <li key={`${g.at}${g.toKey}`} className="border-t border-line py-1">
-              {g.item} to {g.to} for {g.price.toLocaleString('en-US')} {sh.currency}
+              {g.item} to {g.epic} for {g.price.toLocaleString('en-US')} {sh.currency}
             </li>
           ))}
         </ul>
@@ -680,7 +768,7 @@ function ShopGame({ state }: { state: Snapshot }) {
         <p className="text-sm text-muted">No gifts yet.</p>
       )}
       <button className="btn mt-2" onClick={() => void game({ type: 'shop.clear' })}>
-        Clear requests, friends and gifts
+        Clear requests, friends, queue and gifts
       </button>
       <h3 className="mt-4">Items in the shop</h3>
       <p className="text-sm text-muted">

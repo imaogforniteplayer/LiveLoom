@@ -28,13 +28,13 @@ export interface LiveData {
   lastSpin: Runtime['lastSpin'];
   /** Display-only view of the giveaway: open or not, how many entered, the latest winner. */
   raffle: GiveawayView;
-  /** Display-only view of the pretend item shop. */
+  /** Display-only view of the item shop. */
   shop: ShopView;
   now: number;
 }
 export interface Snapshot extends LiveData {
   giveaway: Runtime['state']['giveaway'];
-  /** The whole pretend shop, with friend requests, for the Studio panel. */
+  /** The whole item shop, with friend requests, for the Studio panel. */
   shopAdmin: Shop;
   rules: Rule[];
   executions: Execution[];

@@ -21,8 +21,18 @@ const GLYPH: Record<string, string> = {
   bundle: '🎁',
 };
 const glyphOf = (t: string) => GLYPH[t.toLowerCase()] ?? '⭐';
-export const DEFAULT_FOOTER = 'Pretend shop · not connected to Fortnite';
-const SAMPLE_NAMES = ['Alex', 'Sam_77', 'Jordan', 'Riley'];
+export const DEFAULT_FOOTER = 'Fan overlay · not connected to Fortnite';
+const SAMPLE_REQUESTS = [
+  { name: 'alex_tv', epic: 'AlexPlays' },
+  { name: 'sam77', epic: 'Sam_77' },
+  { name: 'jordan', epic: 'JordanRift' },
+  { name: 'riley', epic: 'RileyOnTop' },
+];
+const SAMPLE_QUEUE = [
+  { to: 'alex_tv', epic: 'AlexPlays', item: 'Sample Outfit' },
+  { to: 'sam77', epic: 'Sam_77', item: 'Sample Emote' },
+  { to: 'jordan', epic: 'JordanRift', item: 'Sample Pickaxe' },
+];
 
 /** A gold coin that stands for the shop's currency. It is a plain drawing, not any game's own icon. */
 const Coin = ({ size = '1em' }: { size?: string }) => (
@@ -119,7 +129,7 @@ function Ribbon({ shop, now }: { shop: ShopView; now: number }) {
   const text = fresh
     ? `🎁 ${g.to} was gifted ${g.item}`
     : shop.open
-      ? 'Type !friend, then !gift 1'
+      ? 'Type !friend YourFortniteName, then !gift 1'
       : 'The shop is closed right now';
   return (
     <div
@@ -169,6 +179,21 @@ export function ItemShop({
         }}
       >
         {title}
+        {shown[0]?.section && (
+          <span
+            style={{
+              marginLeft: '.6em',
+              fontSize: '.5em',
+              background: look.accent,
+              color: '#08122e',
+              borderRadius: '.3em',
+              padding: '.1em .6em',
+              verticalAlign: '.2em',
+            }}
+          >
+            {shown[0].section}
+          </span>
+        )}
       </div>
       <div
         style={{
@@ -263,7 +288,189 @@ export function ItemShop({
   );
 }
 
+const initial = (n: string) => n.slice(0, 1).toUpperCase();
+function Avatar({ name, look }: { name: string; look: Look }) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center"
+      style={{
+        width: '1.7em',
+        height: '1.7em',
+        borderRadius: '50%',
+        background: `linear-gradient(135deg, ${look.accent}, ${look.accent2})`,
+        fontWeight: 900,
+      }}
+    >
+      {initial(name)}
+    </span>
+  );
+}
+
+interface Row {
+  key: string;
+  epic: string;
+  who: string;
+  note: string;
+  /** True for something already done, drawn with a green tick. */
+  done?: boolean;
+}
+/** The shared look of the two waiting lists: friend requests to send, and gifts to send. */
+function Waiting({
+  rows,
+  count,
+  design,
+  look,
+  title,
+  limit,
+  empty,
+  foot,
+}: {
+  rows: Row[];
+  count: number;
+  design: string;
+  look: Look;
+  title: string;
+  limit: number;
+  empty: string;
+  foot: string;
+}) {
+  const shown = rows.slice(0, limit);
+  if (design === 'toast') {
+    const r = shown[0];
+    return (
+      <div className="flex h-full w-full items-center gap-3 px-4">
+        {r ? (
+          <>
+            <Avatar name={r.epic} look={look} />
+            <div className="min-w-0">
+              <div className="truncate" style={{ fontWeight: 800 }}>
+                {r.epic}
+              </div>
+              <div
+                className="truncate"
+                style={{
+                  fontSize: '.6em',
+                  opacity: 0.9,
+                  ...(r.done ? { color: '#7be15a', fontWeight: 800 } : {}),
+                }}
+              >
+                {r.done ? 'Friend request sent' : r.note}
+                {count > 1 ? ` (+${count - 1} more)` : ''}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: '.7em', opacity: 0.8 }}>{empty}</div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full w-full flex-col gap-1 overflow-hidden p-3">
+      <div className="flex shrink-0 items-baseline justify-between">
+        <b style={{ fontStyle: 'italic', textTransform: 'uppercase' }}>{title}</b>
+        <span style={{ fontSize: '.6em', opacity: 0.8 }}>{count} waiting</span>
+      </div>
+      {shown.length ? (
+        shown.map((r, i) => (
+          <div
+            key={`${r.key}${i}`}
+            className="flex min-h-0 shrink-0 items-center gap-2 overflow-hidden"
+            style={{
+              fontSize: '.8em',
+              ...(design === 'cards'
+                ? { background: '#ffffff1f', borderRadius: '.5em', padding: '.05em .5em' }
+                : { borderTop: i ? '1px solid #ffffff22' : undefined, paddingTop: i ? '.15em' : 0 }),
+            }}
+          >
+            <Avatar name={r.epic} look={look} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate" style={{ fontWeight: 800 }}>
+                {r.epic}
+              </span>
+              <span className="block truncate" style={{ fontSize: '.6em', opacity: 0.75 }}>
+                {r.who}
+              </span>
+            </span>
+            <span
+              className="shrink-0"
+              style={{
+                fontSize: '.65em',
+                opacity: 0.95,
+                ...(r.done ? { color: '#7be15a', fontWeight: 800 } : {}),
+              }}
+            >
+              {r.note}
+            </span>
+          </div>
+        ))
+      ) : (
+        <div className={CENTER} style={{ fontSize: '.7em', opacity: 0.8 }}>
+          {empty}
+        </div>
+      )}
+      <div className="mt-auto shrink-0" style={{ fontSize: '.55em', opacity: 0.8 }}>
+        {foot}
+      </div>
+    </div>
+  );
+}
+
+const SENT_FOR_MS = 5 * 60_000;
 export function FriendRequests({
+  shop,
+  design,
+  look,
+  title,
+  limit,
+  editing,
+  now,
+}: {
+  shop: ShopView;
+  design: string;
+  look: Look;
+  title: string;
+  limit: number;
+  editing: boolean;
+  now: number;
+}) {
+  const sample = editing && !shop.requests.length;
+  const pending = sample ? SAMPLE_REQUESTS : shop.requests;
+  // Requests the streamer has marked as sent stay on the list for a few minutes, with a tick.
+  const sent = editing && !shop.sent.length ? [{ epic: 'MayaPlays', at: now }] : shop.sent;
+  const recent = sent.filter((x) => now - x.at < SENT_FOR_MS);
+  const friends = editing && !shop.friendCount ? 3 : shop.friendCount;
+  const rows: Row[] = [
+    ...recent.map((x) => ({
+      key: `sent-${x.epic}`,
+      epic: x.epic,
+      who: 'friend request sent',
+      note: '✓ sent',
+      done: true,
+    })),
+    ...pending.map((r) => ({
+      key: r.epic,
+      epic: r.epic,
+      who: `chat name ${r.name}`,
+      note: 'wants to be friends',
+      done: false,
+    })),
+  ];
+  return (
+    <Waiting
+      rows={rows}
+      count={sample ? SAMPLE_REQUESTS.length : shop.requestCount}
+      design={design}
+      look={look}
+      title={title}
+      limit={limit}
+      empty={shop.open ? 'Type !friend YourFortniteName' : 'Friend requests are closed'}
+      foot={`${friends} ${friends === 1 ? 'friend' : 'friends'}`}
+    />
+  );
+}
+
+export function GiftQueue({
   shop,
   design,
   look,
@@ -278,79 +485,33 @@ export function FriendRequests({
   limit: number;
   editing: boolean;
 }) {
-  const names = editing && !shop.requests.length ? SAMPLE_NAMES : shop.requests;
-  const count = editing && !shop.requests.length ? SAMPLE_NAMES.length : shop.requestCount;
-  const friends = editing && !shop.friendCount ? 3 : shop.friendCount;
-  const shown = names.slice(0, limit);
-  const avatar = (n: string) => (
-    <span
-      className="flex shrink-0 items-center justify-center"
-      style={{
-        width: '1.7em',
-        height: '1.7em',
-        borderRadius: '50%',
-        background: `linear-gradient(135deg, ${look.accent}, ${look.accent2})`,
-        fontWeight: 900,
-      }}
-    >
-      {n.slice(0, 1).toUpperCase()}
-    </span>
-  );
-  if (design === 'toast') {
-    const n = shown[0];
-    return (
-      <div className="flex h-full w-full items-center gap-3 px-4">
-        {n ? (
-          <>
-            {avatar(n)}
-            <div className="min-w-0">
-              <div className="truncate" style={{ fontWeight: 800 }}>
-                {n}
-              </div>
-              <div style={{ fontSize: '.6em', opacity: 0.85 }}>
-                sent you a friend request{count > 1 ? ` (+${count - 1} more)` : ''}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div style={{ fontSize: '.7em', opacity: 0.8 }}>No friend requests</div>
-        )}
-      </div>
-    );
-  }
+  const sample = editing && !shop.queue.length;
+  const list: ShopView['queue'] = sample ? SAMPLE_QUEUE : shop.queue;
   return (
-    <div className="flex h-full w-full flex-col gap-1 overflow-hidden p-3">
-      <div className="flex shrink-0 items-baseline justify-between">
-        <b style={{ fontStyle: 'italic', textTransform: 'uppercase' }}>{title}</b>
-        <span style={{ fontSize: '.6em', opacity: 0.8 }}>{count} waiting</span>
-      </div>
-      {shown.length ? (
-        shown.map((n, i) => (
-          <div
-            key={`${n}${i}`}
-            className="flex min-h-0 shrink-0 items-center gap-2 overflow-hidden"
-            style={{
-              fontSize: '.8em',
-              ...(design === 'cards'
-                ? { background: '#ffffff1f', borderRadius: '.5em', padding: '.2em .5em' }
-                : { borderTop: i ? '1px solid #ffffff22' : undefined, paddingTop: i ? '.15em' : 0 }),
-            }}
-          >
-            {avatar(n)}
-            <span className="min-w-0 flex-1 truncate" style={{ fontWeight: 700 }}>
-              {n}
-            </span>
-            <span style={{ fontSize: '.7em', opacity: 0.8 }}>wants to be friends</span>
-          </div>
-        ))
-      ) : (
-        <div className={CENTER} style={{ fontSize: '.7em', opacity: 0.8 }}>
-          {shop.open ? 'Type !friend to send a request' : 'Friend requests are closed'}
-        </div>
-      )}
-      <div className="mt-auto shrink-0" style={{ fontSize: '.55em', opacity: 0.8 }}>
-        {friends} {friends === 1 ? 'friend' : 'friends'}
-      </div>
-    </div>
+    <Waiting
+      rows={list.map((q, i) => ({
+        key: `${q.epic}${i}`,
+        epic: q.epic,
+        who: q.tag ? `${q.item} · ${q.tag}` : q.item,
+        note: `#${i + 1} in line`,
+      }))}
+      count={sample ? SAMPLE_QUEUE.length : shop.queueCount}
+      design={design}
+      look={look}
+      title={title}
+      limit={limit}
+      empty={
+        !shop.open
+          ? 'The shop is closed right now'
+          : shop.queueFor === 'subscribers'
+            ? 'Subscribers can type !gift 1'
+            : shop.queueFor === 'followers'
+              ? 'Followers can type !gift 1'
+              : 'Friends can type !gift 1'
+      }
+      foot={
+        shop.gifts[0] ? `Last gifted: ${shop.gifts[0].to} got ${shop.gifts[0].item}` : 'Nothing gifted yet'
+      }
+    />
   );
 }

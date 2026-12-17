@@ -22,8 +22,14 @@ import {
   acceptRequest,
   changeBalance,
   declineRequest,
+  dropQueued,
+  fulfilQueued,
   giveGift,
   newShop,
+  normalizeShop,
+  noteSupporter,
+  QUEUE_FOR,
+  setSupporter,
   onShopComment,
   removeFriend,
   shopItemsSchema,
@@ -194,6 +200,13 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     autoAccept: z.boolean(),
     maxGiftsPerFriend: z.number().int().min(1).max(50),
     autoFeed: z.boolean(),
+    queueFor: z.enum(QUEUE_FOR).optional(),
+    jump: z.number().int().min(0).max(10).optional(),
+  }),
+  z.object({
+    type: z.literal('shop.supporter'),
+    key: z.string().min(1).max(200),
+    level: z.enum(['none', 'follower', 'subscriber']),
   }),
   z.object({
     type: z.literal('shop.balance'),
@@ -210,6 +223,8 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     key: z.string().min(1).max(200),
     item: z.number().int().min(0).max(100),
   }),
+  z.object({ type: z.literal('shop.fulfil'), id: z.string().min(1).max(300) }),
+  z.object({ type: z.literal('shop.unqueue'), id: z.string().min(1).max(300) }),
   z.object({ type: z.literal('shop.clear') }),
   z.object({ type: z.literal('subathon.start') }),
   z.object({ type: z.literal('subathon.pause') }),
@@ -288,7 +303,7 @@ export class Runtime {
     this.state = {
       wheel: saved.wheel,
       giveaway: saved.giveaway,
-      shop: saved.shop ?? newShop(),
+      shop: normalizeShop(saved.shop),
       subathon: saved.subathon,
       likeathon: saved.likeathon,
       drop: saved.drop,
@@ -310,6 +325,9 @@ export class Runtime {
     this.events.subscribe((e) => this.points.onEvent(e, this.clock()));
     this.events.subscribe((e) => {
       this.state.giveaway = enter(this.state.giveaway, e);
+    });
+    this.events.subscribe((e) => {
+      this.state.shop = noteSupporter(this.state.shop, e);
     });
     this.events.subscribe((e) => {
       const r = onShopComment(this.state.shop, e, this.clock());
@@ -410,10 +428,17 @@ export class Runtime {
           open: a.open,
           autoAccept: a.autoAccept,
           maxGiftsPerFriend: a.maxGiftsPerFriend,
+          queueFor: a.queueFor ?? s.shop.queueFor,
+          jump: a.jump ?? s.shop.jump,
           feed: { ...s.shop.feed, auto: a.autoFeed },
           // Switching between demo and live viewers must never carry one group's friends to the other.
-          ...(a.source === s.shop.source ? {} : { source: a.source, requests: [], friends: [], gifts: [] }),
+          ...(a.source === s.shop.source
+            ? {}
+            : { source: a.source, requests: [], friends: [], gifts: [], queue: [], supporters: {} }),
         };
+        break;
+      case 'shop.supporter':
+        s.shop = setSupporter(s.shop, a.key, a.level);
         break;
       case 'shop.balance':
         s.shop = changeBalance(s.shop, a.mode, a.amount);
@@ -426,24 +451,30 @@ export class Runtime {
         };
         break;
       case 'shop.accept':
-        s.shop = acceptRequest(s.shop, a.key);
+        s.shop = acceptRequest(s.shop, a.key, now);
         break;
       case 'shop.decline':
         s.shop = declineRequest(s.shop, a.key);
         break;
       case 'shop.acceptAll':
-        s.shop = acceptAll(s.shop);
+        s.shop = acceptAll(s.shop, now);
         break;
       case 'shop.unfriend':
         s.shop = removeFriend(s.shop, a.key);
         break;
       case 'shop.gift': {
-        const r = giveGift(s.shop, a.key, a.item, 'panel', now);
+        const r = giveGift(s.shop, a.key, a.item, now);
         if (r.ok) s.shop = r.shop;
         break;
       }
+      case 'shop.fulfil':
+        s.shop = fulfilQueued(s.shop, a.id, now);
+        break;
+      case 'shop.unqueue':
+        s.shop = dropQueued(s.shop, a.id);
+        break;
       case 'shop.clear':
-        s.shop = { ...s.shop, requests: [], friends: [], gifts: [] };
+        s.shop = { ...s.shop, requests: [], friends: [], gifts: [], queue: [] };
         break;
       case 'subathon.start':
         s.subathon = start(s.subathon, now);
