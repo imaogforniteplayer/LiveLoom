@@ -50,6 +50,10 @@ export const ELEMENT_KINDS = [
   'itemshop',
   'friendreq',
   'giftqueue',
+  'vbucks',
+  'giftanim',
+  'recentgifts',
+  'viewerpick',
 ] as const;
 export const FONTS = ['System', 'Rounded', 'Serif', 'Mono', 'Display'] as const;
 export const ANIMATIONS = ['none', 'fade', 'pop', 'slide', 'bounce', 'zoom', 'glow'] as const;

@@ -467,7 +467,7 @@ await step(
 );
 
 await step(
-  'the item shop: balance, friend requests marked sent and gifts show live on an overlay link',
+  'the gifting simulator: wallet, friends, purchases, gifts, the live shop and its overlays update live',
   async () => {
     const { page, problems, ctx } = await open({ width: 1400, height: 1000 });
     const feedBody = {
@@ -477,23 +477,34 @@ await step(
           {
             offerId: 'x1',
             finalPrice: 1234,
+            regularPrice: 1500,
+            outDate: '2099-01-01T00:00:00Z',
             layout: { name: 'Featured' },
             brItems: [
-              { name: 'Fixture Outfit', type: { displayValue: 'Outfit' }, rarity: { value: 'legendary' } },
+              {
+                name: 'Fixture Outfit',
+                description: 'Made for the test.',
+                type: { displayValue: 'Outfit' },
+                rarity: { value: 'legendary' },
+              },
             ],
           },
         ],
       },
     };
-    await ctx.route('https://fortnite-api.com/v2/shop', (r) =>
+    const json = (body) => (r) =>
       r.fulfill({
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify(feedBody),
-      }),
+        body: JSON.stringify(body),
+      });
+    await ctx.route('https://fortnite-api.com/v2/shop', json(feedBody));
+    await ctx.route(
+      'https://fortnite-api.com/v2/cosmetics/br/search/all**',
+      json({ data: [{ name: 'Peely Test', type: { displayValue: 'Outfit' }, rarity: { value: 'rare' } }] }),
     );
     await page.goto(`${base}/docs/#/app/overlays`);
-    await page.getByRole('button', { name: /Item shop, friend requests and gift queue/ }).click();
+    await page.getByRole('button', { name: /Gifting simulator: all overlays together/ }).click();
     await page.getByRole('button', { name: 'Overlay link' }).first().click();
     await page.getByLabel('Where the link gets its events').selectOption('studio');
     await page.getByRole('button', { name: 'Create link' }).click();
@@ -503,39 +514,91 @@ await step(
     ov.on('pageerror', (e) => overlayProblems.push(e.message));
     await ov.setViewportSize({ width: 1920, height: 1080 });
     await ov.goto(url);
-    await ov.getByText('Fan overlay · not connected to Fortnite').first().waitFor({ timeout: 10000 });
+    await ov
+      .getByText(/Fan simulator · not connected to Fortnite or Epic/)
+      .first()
+      .waitFor({ timeout: 10000 });
     await page.bringToFront();
-    await page.goto(`${base}/docs/#/app/games`);
-    const panel = page
-      .locator('section.panel')
-      .filter({ has: page.getByRole('heading', { name: 'Item shop' }) });
-    await panel.getByRole('heading', { name: 'Item shop' }).waitFor();
-    await panel.getByLabel('Amount').fill('5000');
-    await panel.getByRole('button', { name: 'Set to amount' }).click();
-    await panel.getByRole('button', { name: 'Open the shop' }).click();
-    await panel.getByRole('button', { name: 'Add demo friend request' }).click();
-    await panel.getByRole('button', { name: 'Request sent', exact: true }).first().waitFor({ timeout: 8000 });
-    await panel.getByRole('button', { name: 'Request sent', exact: true }).first().click();
-    await ov.getByText('✓ sent').first().waitFor({ timeout: 8000 });
-    await panel.getByRole('button', { name: 'Gift', exact: true }).first().click();
-    await panel.getByText(/Sample Outfit to .* for 1,500 V-Bucks/).waitFor({ timeout: 5000 });
+    await page.goto(`${base}/docs/#/app/simulator`);
+    await page.getByRole('heading', { name: 'Fortnite Live Gifting Simulator' }).waitFor();
+    const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+
+    // The wallet: set, then the overlay shows it.
+    await tab('Wallet');
+    await page.getByLabel('Amount').fill('5000');
+    await page.getByRole('button', { name: 'Set balance' }).click();
+    await ov.getByText('5,000').first().waitFor({ timeout: 8000 });
+
+    // A viewer asks to be a friend in test mode; accepting shows on the overlay.
+    await tab('Stream');
+    await page.getByRole('button', { name: 'Open the shop to viewers' }).click();
+    await page.getByRole('button', { name: 'Test viewer types !friend' }).click();
+    await tab('Friends');
+    await page.getByRole('button', { name: 'Accept', exact: true }).first().click();
     await ov
-      .getByText(/3,500\s+V-Bucks/)
+      .getByText(/✓ accepted/)
       .first()
       .waitFor({ timeout: 8000 });
+
+    // Gift from the item's detail page: pick the friend, confirm, see the animation and the new balance.
+    await tab('Shop');
+    await page.getByRole('button', { name: 'Sample Outfit, 1,500. Open details' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Gift', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Gift Sample Outfit' })
+      .getByRole('button', { name: /DemoPlayer/ })
+      .click();
+    await page.getByText('1,500 V-Bucks').first().waitFor();
+    await page.getByRole('button', { name: 'Confirm simulated gift' }).click();
+    await page.getByText(/Simulated: Sample Outfit was gifted to DemoPlayer/).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await ov.getByText('3,500').first().waitFor({ timeout: 8000 });
     await ov
-      .getByText(/was gifted Sample Outfit/)
+      .getByText(/DemoPlayer received Sample Outfit!/)
       .first()
       .waitFor({ timeout: 8000 });
-    // Copying the shop from the feed replaces the items, and a bad feed changes nothing.
-    await panel.getByRole('button', { name: /Copy today's shop from the feed/ }).click();
-    await panel.getByText('Copied 1 items from the feed.').waitFor({ timeout: 8000 });
+
+    // A purchase: confirm, balance drops, and the item shows as owned.
+    await page.getByRole('button', { name: 'Sample Pickaxe, 800. Open details' }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm simulated purchase' }).click();
+    await page.getByText(/Simulated purchase complete/).waitFor({ timeout: 5000 });
+    await ov.getByText('2,700').first().waitFor({ timeout: 8000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+    // The transactions list has both, and the balance survives a reload.
+    await tab('Wallet');
+    await page.getByText('Gift: Sample Outfit to DemoPlayer').waitFor();
+    await page.getByText('Bought Sample Pickaxe').waitFor();
+    await page.reload();
+    await page.getByRole('heading', { name: 'Fortnite Live Gifting Simulator' }).waitFor();
+    await tab('Wallet');
+    await page.getByText('2,700').first().waitFor({ timeout: 8000 });
+
+    // Copying the live shop replaces the items; with the feed down, the saved copy is used and nothing breaks.
+    await tab('Shop');
+    await page.getByRole('button', { name: 'Update from the live shop' }).click();
+    await page.getByText('Copied 1 items.').waitFor({ timeout: 8000 });
+    await page
+      .getByText(/Shop changes in/)
+      .first()
+      .waitFor();
     await ov.getByText('Fixture Outfit').first().waitFor({ timeout: 8000 });
     await ctx.unroute('https://fortnite-api.com/v2/shop');
     await ctx.route('https://fortnite-api.com/v2/shop', (r) => r.fulfill({ status: 500, body: 'no' }));
-    await panel.getByRole('button', { name: /Copy today's shop from the feed/ }).click();
-    await panel.getByText(/answered with an error/).waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Update from the live shop' }).click();
+    await page.getByText(/a saved copy was used 1 items/).waitFor({ timeout: 8000 });
     assert.ok(await ov.getByText('Fixture Outfit').count(), 'a failed feed leaves the shop as it was');
+
+    // The catalogue: search, type a price, add.
+    await page.getByLabel('Name', { exact: true }).fill('peely');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByText('Peely Test').waitFor({ timeout: 8000 });
+    await page.getByLabel('Price for Peely Test').fill('1200');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('button', { name: 'Peely Test, 1,200. Open details' }).waitFor({ timeout: 8000 });
+
     assert.deepEqual(overlayProblems, []);
     assert.deepEqual(
       problems.filter((p) => !/fortnite-api\.com|status of 500/.test(p)),

@@ -3,7 +3,7 @@ import type { ShopItem, ShopView, Rarity } from '../../core/games/shop.ts';
 import { CENTER, nice, type Look } from './parts.tsx';
 
 /** Rarity colours: a light and a dark shade for the tile, in the usual game order from grey to orange. */
-const RARITY: Record<Rarity, [string, string]> = {
+export const RARITY: Record<Rarity, [string, string]> = {
   common: ['#b4bcc8', '#4c5565'],
   uncommon: ['#7be15a', '#1f6b2a'],
   rare: ['#4cc2ff', '#16478f'],
@@ -20,9 +20,9 @@ const GLYPH: Record<string, string> = {
   'back bling': '🎒',
   bundle: '🎁',
 };
-const glyphOf = (t: string) => GLYPH[t.toLowerCase()] ?? '⭐';
-export const DEFAULT_FOOTER = 'Fan overlay · not connected to Fortnite';
-const SAMPLE_REQUESTS = [
+export const glyphOf = (t: string) => GLYPH[t.toLowerCase()] ?? '⭐';
+export const DEFAULT_FOOTER = 'Fan simulator · not connected to Fortnite or Epic';
+const SAMPLE_REQUESTS: { name: string; epic: string; avatar?: string }[] = [
   { name: 'alex_tv', epic: 'AlexPlays' },
   { name: 'sam77', epic: 'Sam_77' },
   { name: 'jordan', epic: 'JordanRift' },
@@ -35,7 +35,7 @@ const SAMPLE_QUEUE = [
 ];
 
 /** A gold coin that stands for the shop's currency. It is a plain drawing, not any game's own icon. */
-const Coin = ({ size = '1em' }: { size?: string }) => (
+export const Coin = ({ size = '1em' }: { size?: string }) => (
   <span
     aria-hidden
     style={{
@@ -50,7 +50,7 @@ const Coin = ({ size = '1em' }: { size?: string }) => (
   />
 );
 
-const TAG: Record<Rarity, string> = {
+export const TAG: Record<Rarity, string> = {
   common: 'Common',
   uncommon: 'Uncommon',
   rare: 'Rare',
@@ -58,10 +58,10 @@ const TAG: Record<Rarity, string> = {
   legendary: 'Legendary',
   series: 'Series',
 };
-const HOT = '#ffb02e';
-const PINK = '#f7b8b2';
-const LIME = '#e3f21a';
-const HEAD_FONT = '"Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif';
+export const HOT = '#ffb02e';
+export const PINK = '#f7b8b2';
+export const LIME = '#e3f21a';
+export const HEAD_FONT = '"Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif';
 
 /** One shop card: a warm red card with the item's picture, a small tag, its name and its price. */
 function Tile({
@@ -80,13 +80,13 @@ function Tile({
   picked?: boolean;
   note?: string;
 }) {
-  const [light] = RARITY[item.rarity];
+  const light = item.color || RARITY[item.rarity][0];
   return (
     <div
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden"
       style={{
         borderRadius: '.3em',
-        background: `linear-gradient(180deg, ${light}44 0%, #ec4a1c 38%, #b02214 72%, #62100f 100%)`,
+        background: `linear-gradient(180deg, ${light}66 0%, #ec4a1c 38%, #b02214 72%, #62100f 100%)`,
         boxShadow: picked
           ? `0 0 0 .12em #ff7d9c, 0 0 .8em #ff7d9caa`
           : `inset 0 0 0 .08em ${HOT}cc, 0 .15em .5em #0007`,
@@ -164,6 +164,9 @@ function Tile({
         </div>
         <div style={{ fontSize: big ? '.85em' : '.62em', fontWeight: 700 }}>
           <Coin /> {nice(item.price)}
+          {item.regular > item.price && (
+            <s style={{ marginLeft: '.5em', opacity: 0.65, fontWeight: 600 }}>{nice(item.regular)}</s>
+          )}
           <span className="sr-only"> {currency}</span>
         </div>
         {picked && note && (
@@ -178,6 +181,14 @@ function Tile({
     </div>
   );
 }
+
+/** Hours, minutes and seconds as 3:05:09, or 2d 4h when it is more than a day away. */
+export const hms = (ms: number) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  if (t >= 86_400) return `${Math.floor(t / 86_400)}d ${Math.floor((t % 86_400) / 3600)}h`;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${Math.floor(t / 3600)}:${p(Math.floor((t % 3600) / 60))}:${p(t % 60)}`;
+};
 
 const pageOf = (now: number, total: number, size: number, editing: boolean) =>
   editing || total <= size ? 0 : Math.floor(now / 7000) % Math.ceil(total / size);
@@ -278,7 +289,10 @@ export function ItemShop({
   const rows = Math.ceil(size / cols);
   const section = shown[0]?.section;
   const head = (
-    <div className="flex shrink-0 items-center gap-2" style={{ fontSize: '.7em' }}>
+    <div
+      className="flex shrink-0 items-center gap-2"
+      style={{ fontSize: '.7em', paddingRight: shop.source === 'demo' ? '3.4em' : 0 }}
+    >
       <span
         style={{
           background: PINK,
@@ -296,16 +310,26 @@ export function ItemShop({
       {section && (
         <span style={{ fontWeight: 800, textTransform: 'uppercase', opacity: 0.95 }}>{section}</span>
       )}
-      <span style={{ marginLeft: 'auto', fontWeight: 800 }}>
-        <Coin /> {nice(shop.balance)}
-        <span style={{ opacity: 0.75, fontWeight: 600 }}> {shop.currency}</span>
-      </span>
+      {shop.resetAt > now && (
+        <span style={{ marginLeft: 'auto', fontSize: '.8em', fontWeight: 700, opacity: 0.9 }}>
+          Shop changes in {hms(shop.resetAt - now)}
+        </span>
+      )}
+      {shop.showBalance && (
+        <span style={{ marginLeft: shop.resetAt > now ? undefined : 'auto', fontWeight: 800 }}>
+          <Coin /> {nice(shop.balance)}
+          <span style={{ opacity: 0.75, fontWeight: 600 }}> {shop.currency}</span>
+        </span>
+      )}
     </div>
   );
   const foot = (
     <div className="shrink-0" style={{ textShadow: '0 .05em .2em #000a' }}>
       <Ribbon shop={shop} now={now} />
-      <div style={{ fontSize: '.45em', opacity: 0.85 }}>{footer}</div>
+      <div style={{ fontSize: '.45em', opacity: 0.85 }}>
+        {footer}
+        {shown.some((i) => i.image) ? ' · Data: fortnite-api.com' : ''}
+      </div>
     </div>
   );
   let body;
@@ -456,7 +480,16 @@ export function ItemShop({
 }
 
 const initial = (n: string) => n.slice(0, 1).toUpperCase();
-function Avatar({ name, look }: { name: string; look: Look }) {
+function Avatar({ name, look, src }: { name: string; look: Look; src?: string | undefined }) {
+  if (src)
+    return (
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        style={{ width: '1.7em', height: '1.7em', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+      />
+    );
   return (
     <span
       className="flex shrink-0 items-center justify-center"
@@ -480,6 +513,7 @@ interface Row {
   note: string;
   /** True for something already done, drawn with a green tick. */
   done?: boolean;
+  avatar?: string | undefined;
 }
 /** The shared look of the two waiting lists: friend requests to send, and gifts to send. */
 function Waiting({
@@ -508,7 +542,7 @@ function Waiting({
       <div className="flex h-full w-full items-center gap-3 px-4">
         {r ? (
           <>
-            <Avatar name={r.epic} look={look} />
+            <Avatar name={r.epic} look={look} src={r.avatar} />
             <div className="min-w-0">
               <div className="truncate" style={{ fontWeight: 800 }}>
                 {r.epic}
@@ -521,7 +555,7 @@ function Waiting({
                   ...(r.done ? { color: '#7be15a', fontWeight: 800 } : {}),
                 }}
               >
-                {r.done ? 'Friend request sent' : r.note}
+                {r.done ? 'Now friends (simulated)' : r.note}
                 {count > 1 ? ` (+${count - 1} more)` : ''}
               </div>
             </div>
@@ -550,7 +584,7 @@ function Waiting({
                 : { borderTop: i ? '1px solid #ffffff22' : undefined, paddingTop: i ? '.15em' : 0 }),
             }}
           >
-            <Avatar name={r.epic} look={look} />
+            <Avatar name={r.epic} look={look} src={r.avatar} />
             <span className="min-w-0 flex-1">
               <span className="block truncate" style={{ fontWeight: 800 }}>
                 {r.epic}
@@ -604,16 +638,17 @@ export function FriendRequests({
   const sample = editing && !shop.requests.length;
   const pending = sample ? SAMPLE_REQUESTS : shop.requests;
   // Requests the streamer has marked as sent stay on the list for a few minutes, with a tick.
-  const sent = editing && !shop.sent.length ? [{ epic: 'MayaPlays', at: now }] : shop.sent;
+  const sent = editing && !shop.sent.length ? [{ epic: 'MayaPlays', at: now, avatar: '' }] : shop.sent;
   const recent = sent.filter((x) => now - x.at < SENT_FOR_MS);
   const friends = editing && !shop.friendCount ? 3 : shop.friendCount;
   const rows: Row[] = [
     ...recent.map((x) => ({
       key: `sent-${x.epic}`,
       epic: x.epic,
-      who: 'friend request sent',
-      note: '✓ sent',
+      who: 'friend request accepted',
+      note: '✓ accepted',
       done: true,
+      avatar: x.avatar,
     })),
     ...pending.map((r) => ({
       key: r.epic,
@@ -621,6 +656,7 @@ export function FriendRequests({
       who: `chat name ${r.name}`,
       note: 'wants to be friends',
       done: false,
+      avatar: r.avatar,
     })),
   ];
   return (

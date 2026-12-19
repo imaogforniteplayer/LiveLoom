@@ -52,6 +52,7 @@ export const APP_ROUTES = [
   '/app/automations',
   '/app/overlays',
   '/app/games',
+  '/app/simulator',
   '/app/tools',
   '/app/analytics',
   '/app/rewards',
@@ -378,7 +379,7 @@ export function createApp(options: {
   const headers = (res: ServerResponse) => {
     res.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://${hosts()[0]} ws://${hosts()[1]}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fortnite-api.com ws://${hosts()[0]} ws://${hosts()[1]}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');

@@ -49,6 +49,10 @@ export const WIDGETS: Record<ElementKind, { label: string; w: number; h: number;
   itemshop: { label: 'Item shop', w: 900, h: 640, text: 'Item Shop' },
   friendreq: { label: 'Friend requests to send', w: 420, h: 380, text: 'Friend requests' },
   giftqueue: { label: 'Gift queue', w: 420, h: 380, text: 'Gift queue' },
+  vbucks: { label: 'V-Bucks balance', w: 520, h: 130, text: 'V-Bucks' },
+  giftanim: { label: 'Gift animation', w: 900, h: 640, text: 'Simulated gift' },
+  recentgifts: { label: 'Recent gifts', w: 460, h: 380, text: 'Recent gifts' },
+  viewerpick: { label: 'Viewer selection', w: 800, h: 300, text: 'Viewer pick' },
 };
 
 const DEFAULT_LINES: Partial<Record<ElementKind, string>> = {
@@ -88,6 +92,10 @@ const FONT_SIZE: Partial<Record<ElementKind, number>> = {
   itemshop: 28,
   friendreq: 26,
   giftqueue: 26,
+  vbucks: 34,
+  giftanim: 34,
+  recentgifts: 26,
+  viewerpick: 40,
 };
 
 export function createElement(
@@ -107,8 +115,15 @@ export function createElement(
     kind === 'frame' ||
     kind === 'emojirain' ||
     kind === 'scene' ||
-    kind === 'plinko';
-  const shopLook = kind === 'itemshop' || kind === 'friendreq' || kind === 'giftqueue';
+    kind === 'plinko' ||
+    kind === 'giftanim' ||
+    kind === 'viewerpick';
+  const shopLook =
+    kind === 'itemshop' ||
+    kind === 'friendreq' ||
+    kind === 'giftqueue' ||
+    kind === 'vbucks' ||
+    kind === 'recentgifts';
   return {
     id,
     kind,
@@ -158,6 +173,7 @@ export function createElement(
       ...(kind === 'plinko' ? { metric: 'gifts' as const } : {}),
       ...(kind === 'itemshop' ? { limit: 7 } : {}),
       ...(kind === 'friendreq' || kind === 'giftqueue' ? { limit: 6 } : {}),
+      ...(kind === 'recentgifts' ? { limit: 5 } : {}),
     },
   };
 }
@@ -176,7 +192,13 @@ export const TEMPLATES = [
   { id: 'engage', name: 'Throne, auction and gift stars', width: 1920, height: 1080 },
   { id: 'stats', name: 'Stream stats and activity', width: 1920, height: 1080 },
   { id: 'games', name: 'Quiz, plinko and giveaway', width: 1920, height: 1080 },
-  { id: 'shop', name: 'Item shop, friend requests and gift queue', width: 1920, height: 1080 },
+  { id: 'shop', name: 'Gifting simulator: all overlays together', width: 1920, height: 1080 },
+  { id: 'sim-shop', name: 'Gifting simulator: item shop', width: 1920, height: 1080 },
+  { id: 'sim-balance', name: 'Gifting simulator: V-Bucks balance', width: 1920, height: 1080 },
+  { id: 'sim-gift', name: 'Gifting simulator: gift animation', width: 1920, height: 1080 },
+  { id: 'sim-friends', name: 'Gifting simulator: friend requests', width: 1920, height: 1080 },
+  { id: 'sim-recent', name: 'Gifting simulator: recent gifts', width: 1920, height: 1080 },
+  { id: 'sim-pick', name: 'Gifting simulator: viewer selection', width: 1920, height: 1080 },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -268,10 +290,19 @@ const LAYOUTS: Record<TemplateId, Spec[]> = {
     ['scene', 480, 800, { text: 'Be right back' }],
   ],
   shop: [
-    ['itemshop', 40, 40],
-    ['friendreq', 980, 40],
-    ['giftqueue', 980, 450],
+    ['itemshop', 40, 40, { limit: 7 }, { fontSize: 30 }, [1180, 780]],
+    ['vbucks', 1260, 40, undefined, undefined, [560, 130]],
+    ['friendreq', 1260, 200, undefined, undefined, [560, 380]],
+    ['recentgifts', 1260, 600, undefined, undefined, [560, 380]],
+    ['viewerpick', 40, 860, undefined, undefined, [1180, 190]],
+    ['giftanim', 560, 150, undefined, undefined, [800, 640]],
   ],
+  'sim-shop': [['itemshop', 160, 100, { limit: 7 }, { fontSize: 36 }, [1600, 880]]],
+  'sim-balance': [['vbucks', 40, 40, undefined, undefined, [520, 130]]],
+  'sim-gift': [['giftanim', 460, 220, undefined, undefined, [1000, 700]]],
+  'sim-friends': [['friendreq', 40, 40, undefined, undefined, [460, 420]]],
+  'sim-recent': [['recentgifts', 40, 40, undefined, undefined, [460, 420]]],
+  'sim-pick': [['viewerpick', 460, 380, undefined, undefined, [1000, 320]]],
 };
 
 export function fromTemplate(templateId: TemplateId, id: string, now: number): Overlay {

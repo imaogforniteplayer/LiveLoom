@@ -6,6 +6,7 @@ import { hype, topGifters, topLikers, type Bucket } from '../../core/stats.ts';
 import { fillFormat } from '../../core/overlays/format.ts';
 import { useNow, type LiveData } from '../lib.ts';
 import { DEFAULT_FOOTER, FriendRequests, GiftQueue, ItemShop } from './shop.tsx';
+import { GiftAnimation, RecentGifts, VBucks, ViewerPick } from './simulator.tsx';
 import { CoinJar, Crown, EmojiRain, Fireworks, Plinko, Ring, WheelGraphic } from './graphics.tsx';
 import {
   CENTER,
@@ -1569,6 +1570,36 @@ export function Content({
           limit={p.limit}
           editing={editing}
         />
+      );
+    case 'vbucks':
+      return (
+        <VBucks shop={live.shop} design={design} look={look} title={p.text} now={now} editing={editing} />
+      );
+    case 'giftanim':
+      return (
+        <GiftAnimation
+          shop={live.shop}
+          design={design}
+          look={look}
+          title={p.text}
+          now={now}
+          editing={editing}
+        />
+      );
+    case 'recentgifts':
+      return (
+        <RecentGifts
+          shop={live.shop}
+          design={design}
+          look={look}
+          title={p.text}
+          limit={p.limit}
+          editing={editing}
+        />
+      );
+    case 'viewerpick':
+      return (
+        <ViewerPick shop={live.shop} design={design} look={look} title={p.text} now={now} editing={editing} />
       );
     case 'friendreq':
       return (

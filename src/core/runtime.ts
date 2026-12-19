@@ -19,8 +19,19 @@ import {
 } from './games/timers.ts';
 import {
   acceptAll,
+  acceptOutgoing,
   acceptRequest,
+  addDemoProfiles,
+  addOutgoing,
+  blockUser,
+  buyItem,
+  cancelOutgoing,
   changeBalance,
+  editProfile,
+  pickViewer,
+  PRESENCE,
+  testEvent,
+  unblockUser,
   declineRequest,
   dropQueued,
   fulfilQueued,
@@ -202,6 +213,18 @@ export const gameActionSchema = z.discriminatedUnion('type', [
     autoFeed: z.boolean(),
     queueFor: z.enum(QUEUE_FOR).optional(),
     jump: z.number().int().min(0).max(10).optional(),
+    startBalance: z.number().int().min(0).max(MAX_BALANCE).optional(),
+    allowNegative: z.boolean().optional(),
+    showBalance: z.boolean().optional(),
+    animateBalance: z.boolean().optional(),
+    sections: z.array(z.string().trim().max(30)).max(40).optional(),
+    giftSeconds: z.number().int().min(3).max(30).optional(),
+    giftMessage: z.string().trim().max(80).optional(),
+    giftSound: z.boolean().optional(),
+    showDeduction: z.boolean().optional(),
+    showRecipient: z.boolean().optional(),
+    pickMessage: z.string().trim().max(80).optional(),
+    everyMin: z.number().int().min(5).max(180).optional(),
   }),
   z.object({
     type: z.literal('shop.supporter'),
@@ -210,18 +233,39 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('shop.balance'),
-    mode: z.enum(['add', 'remove', 'set']),
-    amount: z.number().int().min(0).max(MAX_BALANCE),
+    mode: z.enum(['add', 'remove', 'set', 'reset']),
+    amount: z.number().int().min(0).max(MAX_BALANCE).default(0),
   }),
-  z.object({ type: z.literal('shop.items'), items: shopItemsSchema, fromFeed: z.boolean().optional() }),
+  z.object({
+    type: z.literal('shop.items'),
+    items: shopItemsSchema,
+    fromFeed: z.boolean().optional(),
+    resetAt: z.number().int().min(0).optional(),
+  }),
+  z.object({ type: z.literal('shop.buy'), name: z.string().min(1).max(60) }),
   z.object({ type: z.literal('shop.accept'), key: z.string().min(1).max(200) }),
   z.object({ type: z.literal('shop.decline'), key: z.string().min(1).max(200) }),
   z.object({ type: z.literal('shop.acceptAll') }),
   z.object({ type: z.literal('shop.unfriend'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.add'), name: z.string().min(1).max(60) }),
+  z.object({ type: z.literal('shop.outAccept'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.outCancel'), key: z.string().min(1).max(200) }),
+  z.object({
+    type: z.literal('shop.profile'),
+    key: z.string().min(1).max(200),
+    epic: z.string().max(60).optional(),
+    status: z.enum(PRESENCE as [string, ...string[]]).optional(),
+    avatar: z.string().max(400).optional(),
+  }),
+  z.object({ type: z.literal('shop.block'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.unblock'), key: z.string().min(1).max(200) }),
+  z.object({ type: z.literal('shop.demo') }),
+  z.object({ type: z.literal('shop.pick') }),
+  z.object({ type: z.literal('shop.test'), kind: z.enum(['gift', 'purchase']) }),
   z.object({
     type: z.literal('shop.gift'),
     key: z.string().min(1).max(200),
-    item: z.number().int().min(0).max(100),
+    name: z.string().min(1).max(60),
   }),
   z.object({ type: z.literal('shop.fulfil'), id: z.string().min(1).max(300) }),
   z.object({ type: z.literal('shop.unqueue'), id: z.string().min(1).max(300) }),
@@ -421,7 +465,8 @@ export class Runtime {
       case 'giveaway.clear':
         s.giveaway = { ...s.giveaway, open: false, entries: [] };
         break;
-      case 'shop.config':
+      case 'shop.config': {
+        const sourceChanged = a.source !== s.shop.source;
         s.shop = {
           ...s.shop,
           currency: a.currency,
@@ -430,26 +475,55 @@ export class Runtime {
           maxGiftsPerFriend: a.maxGiftsPerFriend,
           queueFor: a.queueFor ?? s.shop.queueFor,
           jump: a.jump ?? s.shop.jump,
-          feed: { ...s.shop.feed, auto: a.autoFeed },
+          startBalance: a.startBalance ?? s.shop.startBalance,
+          allowNegative: a.allowNegative ?? s.shop.allowNegative,
+          showBalance: a.showBalance ?? s.shop.showBalance,
+          animateBalance: a.animateBalance ?? s.shop.animateBalance,
+          sections: a.sections ?? s.shop.sections,
+          giftSeconds: a.giftSeconds ?? s.shop.giftSeconds,
+          giftMessage: a.giftMessage ?? s.shop.giftMessage,
+          giftSound: a.giftSound ?? s.shop.giftSound,
+          showDeduction: a.showDeduction ?? s.shop.showDeduction,
+          showRecipient: a.showRecipient ?? s.shop.showRecipient,
+          pickMessage: a.pickMessage ?? s.shop.pickMessage,
+          feed: { ...s.shop.feed, auto: a.autoFeed, everyMin: a.everyMin ?? s.shop.feed.everyMin },
           // Switching between demo and live viewers must never carry one group's friends to the other.
-          ...(a.source === s.shop.source
-            ? {}
-            : { source: a.source, requests: [], friends: [], gifts: [], queue: [], supporters: {} }),
+          ...(sourceChanged
+            ? {
+                source: a.source,
+                requests: [],
+                friends: [],
+                gifts: [],
+                queue: [],
+                outgoing: [],
+                supporters: {},
+                last: null,
+                pick: null,
+              }
+            : {}),
         };
         break;
+      }
       case 'shop.supporter':
         s.shop = setSupporter(s.shop, a.key, a.level);
         break;
       case 'shop.balance':
-        s.shop = changeBalance(s.shop, a.mode, a.amount);
+        s.shop = changeBalance(s.shop, a.mode, a.amount, now);
         break;
       case 'shop.items':
         s.shop = {
           ...s.shop,
           items: a.items,
-          feed: a.fromFeed ? { ...s.shop.feed, at: now } : { ...s.shop.feed, at: 0 },
+          feed: a.fromFeed
+            ? { ...s.shop.feed, at: now, resetAt: a.resetAt ?? 0 }
+            : { ...s.shop.feed, at: 0, resetAt: 0 },
         };
         break;
+      case 'shop.buy': {
+        const r = buyItem(s.shop, a.name, now);
+        if (r.ok) s.shop = r.shop;
+        break;
+      }
       case 'shop.accept':
         s.shop = acceptRequest(s.shop, a.key, now);
         break;
@@ -462,8 +536,41 @@ export class Runtime {
       case 'shop.unfriend':
         s.shop = removeFriend(s.shop, a.key);
         break;
+      case 'shop.add': {
+        const r = addOutgoing(s.shop, a.name, now);
+        if (r.ok) s.shop = r.shop;
+        break;
+      }
+      case 'shop.outAccept':
+        s.shop = acceptOutgoing(s.shop, a.key, now);
+        break;
+      case 'shop.outCancel':
+        s.shop = cancelOutgoing(s.shop, a.key);
+        break;
+      case 'shop.profile':
+        s.shop = editProfile(s.shop, a.key, {
+          ...(a.epic === undefined ? {} : { epic: a.epic }),
+          ...(a.status === undefined ? {} : { status: a.status as 'online' | 'away' | 'offline' }),
+          ...(a.avatar === undefined ? {} : { avatar: a.avatar }),
+        });
+        break;
+      case 'shop.block':
+        s.shop = blockUser(s.shop, a.key, now);
+        break;
+      case 'shop.unblock':
+        s.shop = unblockUser(s.shop, a.key);
+        break;
+      case 'shop.demo':
+        s.shop = addDemoProfiles(s.shop, now);
+        break;
+      case 'shop.pick':
+        s.shop = pickViewer(s.shop, this.randomInt, now);
+        break;
+      case 'shop.test':
+        s.shop = testEvent(s.shop, a.kind, now);
+        break;
       case 'shop.gift': {
-        const r = giveGift(s.shop, a.key, a.item, now);
+        const r = giveGift(s.shop, a.key, a.name, now);
         if (r.ok) s.shop = r.shop;
         break;
       }
@@ -474,7 +581,19 @@ export class Runtime {
         s.shop = dropQueued(s.shop, a.id);
         break;
       case 'shop.clear':
-        s.shop = { ...s.shop, requests: [], friends: [], gifts: [], queue: [] };
+        s.shop = {
+          ...s.shop,
+          requests: [],
+          friends: [],
+          gifts: [],
+          queue: [],
+          outgoing: [],
+          blocked: [],
+          history: [],
+          owned: [],
+          last: null,
+          pick: null,
+        };
         break;
       case 'subathon.start':
         s.subathon = start(s.subathon, now);

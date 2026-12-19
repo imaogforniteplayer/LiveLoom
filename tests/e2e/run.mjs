@@ -69,6 +69,7 @@ await step('homepage renders and every internal link resolves', async () => {
     '/app/automations',
     '/app/overlays',
     '/app/games',
+    '/app/simulator',
     '/app/tools',
     '/app/analytics',
   ]) {
@@ -202,6 +203,34 @@ await step('browser source: transparent, receives alerts and live data', async (
   await source.screenshot({ path: join(shots, 'browser-source.png') });
   await source.close();
 });
+
+await step(
+  'gifting simulator on the server: a balance overlay link updates live and the wallet is saved',
+  async () => {
+    const made = await (
+      await page.request.post(`${base}/api/overlays`, { data: { template: 'sim-balance' } })
+    ).json();
+    const source = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    watch(source);
+    await source.goto(`${base}/o/${made.token}`);
+    await source.getByText('50,000').first().waitFor({ timeout: 8000 });
+    const game = (data) => page.request.post(`${base}/api/games`, { data });
+    await game({ type: 'shop.buy', name: 'Sample Outfit' });
+    await source.getByText('48,500').first().waitFor({ timeout: 8000 });
+    await game({ type: 'shop.balance', mode: 'add', amount: 1500 });
+    await source.getByText('50,000').first().waitFor({ timeout: 8000 });
+    const state = await (await page.request.get(`${base}/api/state`)).json();
+    assert.deepEqual(
+      state.shopAdmin.history.map((t) => t.kind),
+      ['add', 'purchase'],
+    );
+    await page.goto(`${base}/app/simulator`);
+    await page.getByRole('heading', { name: 'Fortnite Live Gifting Simulator' }).waitFor();
+    await page.getByRole('tab', { name: 'Wallet', exact: true }).click();
+    await page.getByText('Bought Sample Outfit').waitFor();
+    await source.close();
+  },
+);
 
 await step('games: wheel, giveaway, subathon and likeathon', async () => {
   await page.goto(`${base}/app/games`);
@@ -472,6 +501,7 @@ await step('mobile layouts have no sideways scrolling and the menu works', async
     '/app/automations',
     '/app/overlays',
     '/app/games',
+    '/app/simulator',
     '/app/tools',
     '/app/analytics',
     '/app/rewards',

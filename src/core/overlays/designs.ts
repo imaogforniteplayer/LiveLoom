@@ -87,6 +87,26 @@ export const DESIGNS: Record<ElementKind, Design[]> = {
   itemshop: [d('grid', 'Tile grid'), d('list', 'List'), d('featured', 'Featured offer')],
   friendreq: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
   giftqueue: [d('list', 'List'), d('cards', 'Cards'), d('toast', 'Pop-up')],
+  vbucks: [d('pill', 'Pill'), d('card', 'Card'), d('big', 'Big number')],
+  giftanim: [
+    d('box', 'Gift box'),
+    d('banner', 'Banner', {
+      background: '#7a1410',
+      borderWidth: 2,
+      radius: 12,
+      gradient: { from: '#e0481c', to: '#5a0a10', angle: 160 },
+    }),
+  ],
+  recentgifts: [d('list', 'List'), d('cards', 'Cards'), d('strip', 'Picture strip')],
+  viewerpick: [
+    d('spotlight', 'Spotlight'),
+    d('banner', 'Banner', {
+      background: '#7a1410',
+      borderWidth: 2,
+      radius: 12,
+      gradient: { from: '#e0481c', to: '#5a0a10', angle: 160 },
+    }),
+  ],
 };
 
 /** The design in use: the chosen one if it exists for this piece, otherwise the first (the original look). */

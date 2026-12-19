@@ -78,7 +78,10 @@ export function ElementView({
       el.kind !== 'spotlight' &&
       el.props.source === 'demo') ||
     (el.kind === 'subathon' && live.subathon.source === 'demo') ||
-    ((el.kind === 'itemshop' || el.kind === 'friendreq' || el.kind === 'giftqueue') &&
+    ((el.kind === 'itemshop' ||
+      el.kind === 'friendreq' ||
+      el.kind === 'giftqueue' ||
+      el.kind === 'recentgifts') &&
       live.shop.source === 'demo') ||
     (el.kind === 'likeathon' && live.likeathon.source === 'demo');
   return (

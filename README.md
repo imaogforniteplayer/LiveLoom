@@ -40,20 +40,43 @@ tested against simulated servers, not real ones (see
   colours, size and position stay editable, and connected accounts can add custom CSS. Not built: Spotify or
   SoundCloud now playing and song requests (they need those services' sign-in), text-to-speech, 3D or
   themed packs, a points shop; plinko is a simple visual and not a copy of any other tool's game.
-- **Item shop, friend requests and gift queue (Fortnite-style).** Three overlay pieces, a template and a
-  panel in Games. **It is not connected to Fortnite and cannot send anything for you.** Viewers type
-  `!friend YourFortniteName`, which puts that name on a list; you send the real friend request in Fortnite,
-  press "Request sent", and the overlay shows it with a tick. Once someone is on the friends list, `!gift 2`
-  puts them in the gift queue for item 2; you gift it in Fortnite, press "Gift sent", and the price comes
-  off a balance number you keep in step with your own V-Bucks. Settings: who may join the queue (any friend,
-  followers and subscribers, or subscribers only) and how many places followers and subscribers move up.
-  LiveLoom only knows about follows and subscriptions it saw while open, so you can also mark people by
-  hand. You can type the shop's items or copy today's shop from an **unofficial community feed**
-  (`fortnite-api.com`, not run by Epic Games; your browser makes the call only when you press the button or
-  switch on 30-minute updates, and it was not tested against the real service from here). The look follows
-  common game conventions (rarity colours, tiles, a coin); it does not copy Epic's logo, fonts or art,
-  though pictures copied from the feed are Epic's. It needs the Studio overlay link, because the shop's
-  state lives in the Studio tab.
+- **Fortnite Live Gifting Simulator** (the Simulator page). A fan-made simulation, **not connected to
+  Fortnite or Epic Games**, and every screen and overlay says so. Nothing is ever bought, gifted or
+  requested on a real Epic account, and it never asks for an Epic password or token.
+  - _Wallet:_ a simulated V-Bucks balance (starts at 50,000) you can add to, remove from, set and reset,
+    with a starting balance, an option to hide or animate it, and an admin testing override that allows a
+    negative balance. Balance, transaction history and purchases are saved and survive a refresh.
+  - _Purchases and gifts:_ a purchase checks the item exists and is not already owned, checks the balance,
+    asks you to confirm, takes the price off, writes it to the transaction history and plays an animation.
+    A gift picks a friend (with search), shows the item, price and remaining balance, asks you to confirm,
+    deducts, plays the gift-box animation and records it in the gift history. Items the feed marks as not
+    giftable are refused.
+  - _Shop data:_ items, prices, rarity, descriptions, bundle contents, sections, artwork and the shop's reset
+    time come from the **unofficial community feed** at [fortnite-api.com](https://fortnite-api.com) (not
+    run by Epic Games; pictures belong to Epic Games; attribution is shown). It is asked only when you press
+    the button or turn on automatic updates (every 5 to 180 minutes, and shortly after the shop changes), the
+    last good answer is saved and used if the feed is down, and the Simulator has a searchable cosmetics
+    catalogue (you type the price, because the catalogue has none). The feed's address and answer format
+    were checked against its live answer, but the catalogue search was not tested against the real service.
+    You can also type items by hand. Choose which sections show on the overlay.
+  - _Friends:_ add a friend by display name, simulate them accepting, accept or decline viewers' requests,
+    remove, block and unblock, search, online/away/offline status, editable profiles (name and picture),
+    recently added, and demo profiles so everything can be tried without a stream.
+  - _Viewers:_ with the shop open they type `!friend YourFortniteName` to ask to be a simulated friend and
+    `!gift 1` to join the gift queue (who may join, how far followers and subscribers move up, and gifts per
+    friend are settings); you press "Send simulated gift". "Pick a random viewer" chooses one name. Chat comes
+    from the platforms already connected to LiveLoom; nothing is scraped. Test mode has buttons for every
+    flow, so nothing needs a livestream.
+  - _Six overlays,_ each with its own link (templates "Gifting simulator: item shop / V-Bucks balance / gift
+    animation / friend requests / recent gifts / viewer selection", or all together): item shop, balance
+    (animated), gift animation (disappears when done; duration, message, sound, recipient and deduction
+    are settings), friend requests, recent gifts and viewer selection. Each has several designs and every
+    colour, size and position is editable in the overlay editor, including a transparent background.
+  - _Limits:_ the page keeps the state, so overlays update live on the self-hosted build (links work inside
+    OBS) or, on the website, through the Studio link in a window of the same browser. Sounds are a short
+    chime made in the browser. The look follows the in-game shop (sunburst, red cards, tags, a wide card)
+    with original styling; it does not copy Epic's logo, fonts or art. See `docs/SIMULATOR.md` for the OBS
+    setup steps.
 
 ## The website (the browser version)
 

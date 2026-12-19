@@ -39,9 +39,7 @@ not started.
   text-to-speech service, points leaderboard and reward shop overlays (they need extra live data), and
   other mini-games beyond the simple plinko. TikFinity's own pages do not list their overlays, so full
   parity with it cannot be checked.
-- Item shop: it is a list for the streamer by design (Epic offers no way to send real gifts or friend
-  requests from an overlay, so the streamer does those in Fortnite and marks them done). The feed address and its answer format were taken from its public docs and a test fixture, not
-  from a live call, and the self-hosted server's security rules block the feed (the browser site does not).
+- Gifting simulator: everything is a labelled simulation by design (Epic offers no way to send real gifts, friend requests or read a wallet from an app). The shop feed's address and answer format were checked against its live answer, but the cosmetics catalogue search, automatic refresh and artwork loading were only tested against recorded answers. The self-hosted server's overlay links update over WebSockets, but a real OBS browser source and real TikTok or Twitch viewers typing `!friend` and `!gift` were not tested from here. Ideas not built: shared accounts with live cloud sync between devices, per-viewer wallets, a sound-file picker, and per-overlay resolution presets.
 - Instagram, Facebook, X and LinkedIn capabilities need confirming against developer access.
 - Marketplace artwork: who makes it, and under which licence? The built-in library is drawn by code
   and has no third-party artwork.

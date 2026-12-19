@@ -29,6 +29,7 @@ import { Automations } from './pages/Automations.tsx';
 import { Overlays } from './pages/Overlays.tsx';
 import { Editor } from './pages/Editor.tsx';
 import { Games } from './pages/Games.tsx';
+import { Simulator } from './pages/Simulator.tsx';
 import { Tools } from './pages/Tools.tsx';
 import { Analytics } from './pages/Analytics.tsx';
 import { RewardsPage } from './pages/Rewards.tsx';
@@ -47,6 +48,7 @@ const NAV = [
   ['/app/overlays', 'Overlays', LuLayers],
   ['/app/library', 'Library', LuImages],
   ['/app/games', 'Games', LuGamepad2],
+  ['/app/simulator', 'Simulator', LuGift],
   ['/app/rewards', 'Rewards', LuGift],
   ['/app/tools', 'Tools', LuWrench],
   ['/app/gear', 'Gear', LuShirt],
@@ -102,6 +104,8 @@ function AppShell({ path }: { path: string }) {
         return <Overlays state={state} />;
       case '/app/games':
         return <Games state={state} />;
+      case '/app/simulator':
+        return <Simulator state={state} />;
       case '/app/tools':
         return <Tools state={state} />;
       case '/app/analytics':

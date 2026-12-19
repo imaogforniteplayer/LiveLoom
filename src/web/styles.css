@@ -364,3 +364,23 @@
     scale: 0 1;
   }
 }
+@keyframes sim-out {
+  to {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@keyframes sim-lid {
+  to {
+    opacity: 0;
+    translate: 3.5em -5em;
+    rotate: 40deg;
+  }
+}
+@keyframes sim-rise {
+  from {
+    opacity: 0;
+    translate: 0 3em;
+    scale: 0.3;
+  }
+}

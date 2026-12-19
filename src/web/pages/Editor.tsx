@@ -683,6 +683,10 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                   'itemshop',
                   'friendreq',
                   'giftqueue',
+                  'vbucks',
+                  'giftanim',
+                  'recentgifts',
+                  'viewerpick',
                 ].includes(k!) && (
                   <Text
                     className="prop-text col-span-2"
@@ -799,11 +803,18 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                     onChange={(target) => props({ target })}
                   />
                 )}
-                {(k === 'itemshop' || k === 'friendreq' || k === 'giftqueue') && (
+                {(k === 'itemshop' ||
+                  k === 'friendreq' ||
+                  k === 'giftqueue' ||
+                  k === 'vbucks' ||
+                  k === 'giftanim' ||
+                  k === 'recentgifts' ||
+                  k === 'viewerpick') && (
                   <p className="col-span-2 text-sm text-muted">
-                    Not connected to Fortnite or Epic Games. Viewers give their Fortnite username with !friend
-                    and ask for items with !gift. You send the real friend request and gift in Fortnite, then
-                    mark it done in Games {'→'} Item shop. Use the Studio overlay link so this updates live.
+                    Part of the Fortnite Live Gifting Simulator, a fan-made simulation that is not connected
+                    to Fortnite or Epic Games. Control it from the Simulator page, and use the Studio overlay
+                    link so it updates live. Set the background to transparent in Style to see only the
+                    content.
                   </p>
                 )}
                 {k === 'itemshop' && (
@@ -819,14 +830,14 @@ function Canvas({ stored, state }: { stored: StoredOverlay; state: Snapshot }) {
                       label="Note under the shop"
                       value={el.props.unit ?? ''}
                       maxLength={60}
-                      placeholder="Fan overlay"
+                      placeholder="Fan simulator"
                       onChange={(unit) => props({ unit })}
                     />
                   </>
                 )}
-                {(k === 'friendreq' || k === 'giftqueue') && (
+                {(k === 'friendreq' || k === 'giftqueue' || k === 'recentgifts') && (
                   <Num
-                    label="Requests shown"
+                    label={k === 'recentgifts' ? 'Gifts shown' : 'Requests shown'}
                     value={el.props.limit}
                     min={1}
                     max={12}
